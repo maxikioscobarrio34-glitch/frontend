@@ -1,23 +1,15 @@
-"use client"
 import { Navigate } from "react-router-dom"
 import { useAuth } from "../contexts/AuthContext"
-import { CircularProgress, Box } from "@mui/material"
+import { Box } from "@mui/material"
+import PageLoader from "./PageLoader"
 
 const ProtectedRoute = ({ children }) => {
   const { user, loading } = useAuth()
 
   if (loading) {
     return (
-      <Box
-        sx={{
-          display: "flex",
-          justifyContent: "center",
-          alignItems: "center",
-          height: "100vh",
-          backgroundColor: "#f5f5f5",
-        }}
-      >
-        <CircularProgress />
+      <Box sx={{ minHeight: "100dvh", display: "grid", placeItems: "center" }}>
+        <PageLoader label="Preparando sesión…" />
       </Box>
     )
   }

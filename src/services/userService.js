@@ -1,50 +1,4 @@
-// Servicio de usuarios - Conectado con backend real
 import api from "../config/api"
-
-const STORAGE_KEY = "users"
-
-// Usuarios de prueba
-const mockUsers = [
-  {
-    id: 1,
-    username: "admin",
-    password: "admin123",
-    name: "Administrador",
-    role: "admin",
-    email: "admin@almacen.com",
-    active: true,
-    createdAt: new Date("2024-01-01").toISOString(),
-  },
-  {
-    id: 2,
-    username: "empleado1",
-    password: "emp123",
-    name: "Juan Pérez",
-    role: "empleado",
-    email: "juan@almacen.com",
-    active: true,
-    createdAt: new Date("2024-01-05").toISOString(),
-  },
-  {
-    id: 3,
-    username: "empleado2",
-    password: "emp123",
-    name: "María González",
-    role: "empleado",
-    email: "maria@almacen.com",
-    active: true,
-    createdAt: new Date("2024-01-10").toISOString(),
-  },
-]
-
-// Inicializar datos
-const initializeData = () => {
-  if (!localStorage.getItem(STORAGE_KEY)) {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(mockUsers))
-  }
-}
-
-initializeData()
 
 export const userService = {
   // Obtener todos - GET /api/users
@@ -72,7 +26,12 @@ export const userService = {
   // Crear - POST /api/users
   create: async (user) => {
     try {
-      const response = await api.post("/users", user)
+      const response = await api.post("/users", {
+        nombre: user.nombre,
+        usuario: user.usuario,
+        password: user.password,
+        rol: user.rol,
+      })
       return response.data.data
     } catch (error) {
       console.error("[v0] Error creando usuario:", error)
@@ -83,7 +42,18 @@ export const userService = {
   // Actualizar - PUT /api/users/:id
   update: async (id, data) => {
     try {
-      const response = await api.put(`/users/${id}`, data)
+      const payload = {
+        nombre: data.nombre,
+        usuario: data.usuario,
+        rol: data.rol,
+        activo: data.activo ?? 1,
+      }
+
+      if (data.password) {
+        payload.password = data.password
+      }
+
+      const response = await api.put(`/users/${id}`, payload)
       return response.data.data
     } catch (error) {
       console.error("[v0] Error actualizando usuario:", error)

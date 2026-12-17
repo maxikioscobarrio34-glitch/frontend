@@ -1,15 +1,12 @@
-"use client"
-
 import { useState } from "react"
 import { Routes, Route, useNavigate, useLocation } from "react-router-dom"
 import { useAuth } from "../contexts/AuthContext"
-import { useData } from "../contexts/DataContext" // Importar useData para refreshData
-import conteoService from "../services/conteoService" // Importar conteoService
+import { useData } from "../contexts/DataContext"
+import conteoService from "../services/conteoService"
 import {
   Box,
   AppBar,
   Toolbar,
-  Typography,
   IconButton,
   Menu,
   MenuItem,
@@ -28,10 +25,12 @@ import {
   DialogActions,
   Button,
   Alert,
+  Typography,
 } from "@mui/material"
 import { Home, Inventory, Description, QrCodeScanner, History, People, Logout } from "@mui/icons-material"
+import BrandMark from "../components/BrandMark"
+import { brand } from "../theme/theme"
 
-// Importar páginas
 import HomePage from "./HomePage"
 import ProductsPage from "./ProductsPage"
 import PlantillasPage from "./PlantillasPage"
@@ -43,30 +42,25 @@ const DashboardPage = () => {
   const navigate = useNavigate()
   const location = useLocation()
   const { user, logout, isAdmin } = useAuth()
-  const { refreshData } = useData() // Obtener refreshData del contexto
+  const { refreshData } = useData()
   const [anchorEl, setAnchorEl] = useState(null)
   const [showExitDialog, setShowExitDialog] = useState(false)
   const [pendingNavigation, setPendingNavigation] = useState(null)
+  const [busyExit, setBusyExit] = useState(false)
 
   const theme = useTheme()
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"))
+  const isConteoRoute = location.pathname.includes("/conteo")
 
-  const handleMenuOpen = (event) => {
-    setAnchorEl(event.currentTarget)
-  }
-
-  const handleMenuClose = () => {
-    setAnchorEl(null)
-  }
+  const handleMenuOpen = (event) => setAnchorEl(event.currentTarget)
+  const handleMenuClose = () => setAnchorEl(null)
 
   const handleLogout = () => {
     logout()
     navigate("/login", { replace: true })
   }
 
-  const handleCancelarNavegacion = () => {
-    setShowExitDialog(false)
-  }
+  const handleCancelarNavegacion = () => setShowExitDialog(false)
 
   const getNavigationValue = () => {
     const path = location.pathname
@@ -78,43 +72,34 @@ const DashboardPage = () => {
     return 0
   }
 
-  const handleNavigationChange = (event, newValue) => {
-    const conteoActivo = localStorage.getItem("conteo_activo") // Cambiado de "conteoActivo" a "conteo_activo"
-    const currentPath = location.pathname
-    const isInConteo = currentPath.includes("/conteo")
+  const routes = [
+    "/dashboard",
+    "/dashboard/productos",
+    "/dashboard/plantillas",
+    "/dashboard/conteo",
+    "/dashboard/historial",
+    "/dashboard/usuarios",
+  ]
+
+  const handleNavigationChange = (_event, newValue) => {
+    const conteoActivo = localStorage.getItem("conteo_activo")
+    const isInConteo = location.pathname.includes("/conteo")
 
     if (conteoActivo && isInConteo) {
-      const routes = [
-        "/dashboard",
-        "/dashboard/productos",
-        "/dashboard/plantillas",
-        "/dashboard/conteo",
-        "/dashboard/usuarios",
-        "/dashboard/historial",
-      ]
       setPendingNavigation(routes[newValue])
       setShowExitDialog(true)
-      return // No navegar hasta que el usuario decida
+      return
     }
 
-    // Si no hay conteo activo o no está en conteo, navegar normalmente
-    const routes = [
-      "/dashboard",
-      "/dashboard/productos",
-      "/dashboard/plantillas",
-      "/dashboard/conteo",
-      "/dashboard/historial",
-      "/dashboard/usuarios",
-    ]
     navigate(routes[newValue])
   }
 
   const handleCancelarConteo = async () => {
     try {
+      setBusyExit(true)
       const conteoData = localStorage.getItem("conteo_activo")
 
       if (!conteoData) {
-        console.log("[v0] No hay conteo activo en localStorage")
         localStorage.removeItem("conteo_activo")
         setShowExitDialog(false)
         if (pendingNavigation) {
@@ -125,36 +110,23 @@ const DashboardPage = () => {
       }
 
       const { conteoId } = JSON.parse(conteoData)
-      console.log("[v0] Cancelando conteo con ID:", conteoId)
-
-      // Eliminar el conteo del backend
       await conteoService.delete(conteoId)
-      console.log("[v0] Conteo eliminado exitosamente del backend")
-
-      // Limpiar localStorage
       localStorage.removeItem("conteo_activo")
-      console.log("[v0] localStorage limpiado")
-
-      // Actualizar la lista de conteos
       await refreshData()
-      console.log("[v0] Datos actualizados")
-
-      // Cerrar diálogo y navegar
       setShowExitDialog(false)
       if (pendingNavigation) {
         navigate(pendingNavigation)
         setPendingNavigation(null)
       }
     } catch (error) {
-      console.error("[v0] Error al cancelar conteo:", error)
-      alert("Error al cancelar el conteo. Por favor, intenta nuevamente.")
+      console.error("Error al cancelar conteo:", error)
+      alert("Error al cancelar el conteo. Intentá de nuevo.")
+    } finally {
+      setBusyExit(false)
     }
   }
 
   const handleContinuarDespues = () => {
-    // El conteo ya está guardado en el backend como "en_progreso"
-    // Solo necesitamos cerrar el diálogo y navegar
-    console.log("[v0] Continuando más tarde, conteo queda en progreso")
     setShowExitDialog(false)
     if (pendingNavigation) {
       navigate(pendingNavigation)
@@ -162,24 +134,42 @@ const DashboardPage = () => {
     }
   }
 
-  const appBarHeight = isMobile ? 56 : 64
-  const bottomNavHeight = isMobile ? 64 : 70
+  const appBarHeight = isMobile ? 58 : 64
+  const bottomNavHeight = isMobile ? 68 : 74
+  const hideChromeForImmersiveConteo = false
 
   return (
-    <Box sx={{ display: "flex", flexDirection: "column", minHeight: "100vh" }}>
-      <AppBar position="fixed" elevation={2} sx={{ top: 0, zIndex: theme.zIndex.appBar }}>
-        <Toolbar>
-          <Inventory sx={{ mr: 2 }} />
-          <Typography variant="h6" component="div" sx={{ flexGrow: 1 }}>
-            Colector de Datos
-          </Typography>
-          <IconButton color="inherit" onClick={handleMenuOpen}>
-            <Avatar sx={{ width: 36, height: 36, bgcolor: "white", color: "primary.main" }}>
-              {user?.nombre?.charAt(0).toUpperCase() || "U"}
-            </Avatar>
-          </IconButton>
-        </Toolbar>
-      </AppBar>
+    <Box sx={{ display: "flex", flexDirection: "column", minHeight: "100dvh" }}>
+      {!hideChromeForImmersiveConteo && (
+        <AppBar
+          position="fixed"
+          sx={{
+            top: 0,
+            zIndex: theme.zIndex.appBar,
+            pt: "var(--safe-top)",
+          }}
+        >
+          <Toolbar sx={{ minHeight: `${appBarHeight}px !important`, gap: 1.5 }}>
+            <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+              <BrandMark size="sm" />
+            </Box>
+            <IconButton onClick={handleMenuOpen} aria-label="menú de usuario" sx={{ p: 0.5 }}>
+              <Avatar
+                sx={{
+                  width: 38,
+                  height: 38,
+                  bgcolor: brand.forest,
+                  color: "#fff",
+                  fontWeight: 700,
+                  fontSize: "0.95rem",
+                }}
+              >
+                {user?.nombre?.charAt(0).toUpperCase() || "U"}
+              </Avatar>
+            </IconButton>
+          </Toolbar>
+        </AppBar>
+      )}
 
       <Menu
         anchorEl={anchorEl}
@@ -187,9 +177,10 @@ const DashboardPage = () => {
         onClose={handleMenuClose}
         transformOrigin={{ horizontal: "right", vertical: "top" }}
         anchorOrigin={{ horizontal: "right", vertical: "bottom" }}
+        PaperProps={{ sx: { mt: 1, minWidth: 220, border: `1px solid ${brand.line}` } }}
       >
-        <Box sx={{ px: 2, py: 1 }}>
-          <Typography variant="subtitle1" fontWeight="bold">
+        <Box sx={{ px: 2, py: 1.25 }}>
+          <Typography variant="subtitle1" fontWeight={800}>
             {user?.nombre || "Usuario"}
           </Typography>
           <Typography variant="caption" color="text.secondary">
@@ -197,11 +188,16 @@ const DashboardPage = () => {
           </Typography>
         </Box>
         <Divider />
-        <MenuItem onClick={handleLogout}>
+        <MenuItem
+          onClick={() => {
+            handleMenuClose()
+            handleLogout()
+          }}
+        >
           <ListItemIcon>
             <Logout fontSize="small" />
           </ListItemIcon>
-          Cerrar Sesión
+          Cerrar sesión
         </MenuItem>
       </Menu>
 
@@ -210,10 +206,9 @@ const DashboardPage = () => {
         sx={{
           flexGrow: 1,
           overflow: "auto",
-          backgroundColor: "#f5f5f5",
           pt: `${appBarHeight}px`,
-          pb: `${bottomNavHeight + 8}px`,
-          minHeight: "100vh",
+          pb: `calc(${bottomNavHeight}px + var(--safe-bottom) + 8px)`,
+          minHeight: "100dvh",
         }}
       >
         <Routes>
@@ -233,38 +228,48 @@ const DashboardPage = () => {
           left: 0,
           right: 0,
           zIndex: theme.zIndex.appBar,
+          pb: "var(--safe-bottom)",
+          borderRadius: 0,
         }}
-        elevation={3}
       >
         <BottomNavigation
           value={getNavigationValue()}
           onChange={handleNavigationChange}
-          showLabels={!isMobile}
+          showLabels
           sx={{
             height: bottomNavHeight,
             "& .MuiBottomNavigationAction-root": {
-              minWidth: isMobile ? "auto" : 80,
-              padding: isMobile ? "6px 0" : "6px 12px",
+              minWidth: isMobile ? 0 : 80,
+              px: isMobile ? 0.25 : 1,
               "& .MuiBottomNavigationAction-label": {
-                fontSize: isMobile ? "0.65rem" : "0.75rem",
-                marginTop: isMobile ? "2px" : "4px",
-                display: isMobile ? "none" : "block",
+                fontSize: isMobile ? "0.62rem" : "0.72rem",
+                fontWeight: 700,
+                mt: 0.25,
               },
               "& .MuiSvgIcon-root": {
-                fontSize: isMobile ? "1.5rem" : "1.75rem",
+                fontSize: isMobile ? "1.45rem" : "1.6rem",
               },
             },
-            "& .MuiBottomNavigationAction-root.Mui-selected": {
-              "& .MuiSvgIcon-root": {
-                fontSize: isMobile ? "1.75rem" : "2rem",
-              },
+            "& .MuiBottomNavigationAction-root.Mui-selected .MuiSvgIcon-root": {
+              transform: "translateY(-1px)",
             },
           }}
         >
           <BottomNavigationAction label="Inicio" icon={<Home />} />
           <BottomNavigationAction label="Productos" icon={<Inventory />} />
           <BottomNavigationAction label="Plantillas" icon={<Description />} />
-          <BottomNavigationAction label="Conteo" icon={<QrCodeScanner />} />
+          <BottomNavigationAction
+            label="Conteo"
+            icon={<QrCodeScanner />}
+            sx={
+              isConteoRoute
+                ? {
+                    color: `${brand.accent} !important`,
+                    "& .MuiSvgIcon-root": { color: brand.accent },
+                  }
+                : undefined
+            }
+          />
           <BottomNavigationAction label="Historial" icon={<History />} />
           {isAdmin() && <BottomNavigationAction label="Usuarios" icon={<People />} />}
         </BottomNavigation>
@@ -275,51 +280,30 @@ const DashboardPage = () => {
         onClose={handleCancelarNavegacion}
         maxWidth="sm"
         fullWidth
-        PaperProps={{
-          sx: {
-            mx: 2,
-            borderRadius: 2,
-          },
-        }}
+        fullScreen={isMobile}
+        PaperProps={{ sx: { mx: { xs: 0, sm: 2 }, borderRadius: { xs: 0, sm: "10px" } } }}
       >
-        <DialogTitle sx={{ fontSize: { xs: "1.1rem", sm: "1.25rem" } }}>Conteo en Progreso</DialogTitle>
+        <DialogTitle sx={{ fontWeight: 800 }}>Conteo en progreso</DialogTitle>
         <DialogContent>
           <Alert severity="warning" sx={{ mb: 2 }}>
-            Tienes un conteo en progreso. ¿Qué deseas hacer?
+            Tenés un conteo activo. Elegí qué hacer antes de salir.
           </Alert>
-          <DialogContentText sx={{ fontSize: { xs: "0.9rem", sm: "1rem" }, mb: 2 }}>
-            <strong>Continuar más tarde:</strong> El conteo se guardará como pendiente y podrás continuarlo después
-            desde el historial.
+          <DialogContentText sx={{ mb: 1.5 }}>
+            <strong>Continuar más tarde:</strong> queda pendiente y lo retomás desde Historial o Conteo.
           </DialogContentText>
-          <DialogContentText sx={{ fontSize: { xs: "0.9rem", sm: "1rem" } }}>
-            <strong>Cancelar conteo:</strong> Se eliminará el conteo y perderás todo el progreso realizado.
+          <DialogContentText>
+            <strong>Cancelar conteo:</strong> se elimina y perdés el progreso.
           </DialogContentText>
         </DialogContent>
-        <DialogActions sx={{ px: 3, pb: 2, flexDirection: { xs: "column", sm: "row" }, gap: 1 }}>
-          <Button
-            onClick={handleCancelarNavegacion}
-            variant="outlined"
-            fullWidth={isMobile}
-            sx={{ minHeight: { xs: 48, sm: 36 } }}
-          >
-            Volver al Conteo
+        <DialogActions sx={{ px: 3, pb: 3, flexDirection: "column", gap: 1 }}>
+          <Button onClick={handleContinuarDespues} variant="contained" fullWidth disabled={busyExit} sx={{ minHeight: 48 }}>
+            Continuar más tarde
           </Button>
-          <Button
-            onClick={handleCancelarConteo}
-            color="error"
-            variant="outlined"
-            fullWidth={isMobile}
-            sx={{ minHeight: { xs: 48, sm: 36 } }}
-          >
-            Cancelar Conteo
+          <Button onClick={handleCancelarConteo} color="error" variant="outlined" fullWidth disabled={busyExit} sx={{ minHeight: 48 }}>
+            Cancelar conteo
           </Button>
-          <Button
-            onClick={handleContinuarDespues}
-            variant="contained"
-            fullWidth={isMobile}
-            sx={{ minHeight: { xs: 48, sm: 36 } }}
-          >
-            Continuar Más Tarde
+          <Button onClick={handleCancelarNavegacion} variant="text" fullWidth disabled={busyExit} sx={{ minHeight: 48 }}>
+            Volver al conteo
           </Button>
         </DialogActions>
       </Dialog>

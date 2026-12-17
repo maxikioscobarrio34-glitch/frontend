@@ -8,9 +8,6 @@ import {
   Box,
   TextField,
   Button,
-  Card,
-  CardContent,
-  Grid,
   IconButton,
   Dialog,
   DialogTitle,
@@ -18,26 +15,19 @@ import {
   DialogActions,
   Alert,
   Chip,
-  Divider,
   InputAdornment,
   Paper,
   TablePagination,
   CircularProgress,
-  Autocomplete,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
   Stack,
   Backdrop,
   Fade,
   Skeleton,
   Tooltip,
-  InputBase,
   useMediaQuery,
   useTheme,
+  List,
+  ListItemButton,
 } from "@mui/material"
 import {
   Add,
@@ -50,7 +40,11 @@ import {
   WarningAmber,
   PlaylistAdd,
   Save,
+  Remove,
+  CheckCircle,
+  ChevronRight,
 } from "@mui/icons-material"
+import { brand } from "../theme/theme"
 
 const stockOf = (p) => (p?.stockSistema ?? p?.stock_sistema ?? 0)
 
@@ -78,6 +72,7 @@ const normalizeSnapshot = (nombre, descripcion, selectedProducts) =>
 const PlantillasPage = () => {
   const theme = useTheme()
   const isXs = useMediaQuery(theme.breakpoints.down("sm"))
+  const isMdUp = useMediaQuery(theme.breakpoints.up("md"))
   const { plantillas, products, conteos, addPlantilla, updatePlantilla, deletePlantilla, loading: contextLoading } = useData()
   const [searchTerm, setSearchTerm] = useState("")
   const [page, setPage] = useState(0)
@@ -93,6 +88,9 @@ const PlantillasPage = () => {
 
   const [productQuery, setProductQuery] = useState("")
   const [debouncedProductQuery, setDebouncedProductQuery] = useState("")
+  const [selectedQuery, setSelectedQuery] = useState("")
+  const [lastAddedId, setLastAddedId] = useState(null)
+  const [flashId, setFlashId] = useState(null)
 
   const [showWarningDialog, setShowWarningDialog] = useState(false)
   const [warningMessage, setWarningMessage] = useState("")
@@ -103,6 +101,9 @@ const PlantillasPage = () => {
   const [unsavedDialog, setUnsavedDialog] = useState(false)
 
   const snapshotRef = useRef(null)
+  const catalogSearchRef = useRef(null)
+  const selectedListRef = useRef(null)
+  const qtyInputRefs = useRef(new Map())
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedProductQuery(productQuery), 220)
@@ -150,6 +151,7 @@ const PlantillasPage = () => {
     (plantilla = null) => {
       setFormError("")
       setProductQuery("")
+      setSelectedQuery("")
       if (plantilla) {
         if (isPlantillaEnUso(plantilla.id)) {
           setWarningMessage(
@@ -188,6 +190,9 @@ const PlantillasPage = () => {
     setSelectedProducts([])
     setFormError("")
     setProductQuery("")
+    setSelectedQuery("")
+    setLastAddedId(null)
+    setFlashId(null)
     snapshotRef.current = null
   }, [])
 
@@ -207,7 +212,7 @@ const PlantillasPage = () => {
 
   const selectedIds = useMemo(() => new Set(selectedProducts.map((p) => p.productoId)), [selectedProducts])
 
-  const autocompleteOptions = useMemo(() => {
+  const catalogOptions = useMemo(() => {
     const q = debouncedProductQuery.trim().toLowerCase()
     let list = products.filter((p) => !selectedIds.has(p.id))
     if (q.length > 0) {
@@ -219,42 +224,97 @@ const PlantillasPage = () => {
       )
     }
     list = [...list].sort((a, b) => (a.nombre || "").localeCompare(b.nombre || "", "es", { sensitivity: "base" }))
-    return list.slice(0, 80)
+    return list.slice(0, 100)
   }, [products, debouncedProductQuery, selectedIds])
 
-  const handleAddFromAutocomplete = useCallback((product) => {
-    if (!product?.id) return
-    setSelectedProducts((prev) => {
-      if (prev.some((p) => p.productoId === product.id)) return prev
-      return [
-        ...prev,
-        {
-          productoId: product.id,
-          nombre: product.nombre,
-          codigo: product.codigo,
-          cantidadDeseada: 1,
-          cantidadSistema: stockOf(product),
-        },
-      ]
+  const focusQty = useCallback((productoId) => {
+    requestAnimationFrame(() => {
+      const el = qtyInputRefs.current.get(productoId)
+      if (el) {
+        el.focus()
+        el.select()
+      }
+      const row = document.getElementById(`plantilla-row-${productoId}`)
+      row?.scrollIntoView({ block: "nearest", behavior: "smooth" })
     })
-    setProductQuery("")
   }, [])
+
+  const handleAddProduct = useCallback(
+    (product, { keepQuery = false } = {}) => {
+      if (!product?.id) return
+      let added = false
+      setSelectedProducts((prev) => {
+        if (prev.some((p) => p.productoId === product.id)) return prev
+        added = true
+        return [
+          {
+            productoId: product.id,
+            nombre: product.nombre,
+            codigo: product.codigo,
+            cantidadDeseada: 1,
+            cantidadSistema: stockOf(product),
+          },
+          ...prev,
+        ]
+      })
+      if (!added) return
+      setLastAddedId(product.id)
+      setFlashId(product.id)
+      window.setTimeout(() => setFlashId((id) => (id === product.id ? null : id)), 900)
+      if (!keepQuery) setProductQuery("")
+      focusQty(product.id)
+      // Volver al buscador para seguir agregando rápido
+      window.setTimeout(() => catalogSearchRef.current?.focus(), 40)
+    },
+    [focusQty],
+  )
 
   const handleRemoveProduct = useCallback((productoId) => {
     setSelectedProducts((prev) => prev.filter((p) => p.productoId !== productoId))
+    qtyInputRefs.current.delete(productoId)
   }, [])
 
   const handleUpdateCantidadDeseada = useCallback((productoId, value) => {
-    const n = Number.parseInt(String(value), 10)
+    const raw = String(value).replace(/\D/g, "")
+    const n = raw === "" ? 0 : Number.parseInt(raw, 10)
     setSelectedProducts((prev) =>
       prev.map((p) => (p.productoId === productoId ? { ...p, cantidadDeseada: Number.isFinite(n) ? n : 0 } : p)),
     )
   }, [])
 
+  const bumpCantidad = useCallback((productoId, delta) => {
+    setSelectedProducts((prev) =>
+      prev.map((p) => {
+        if (p.productoId !== productoId) return p
+        const next = Math.max(1, (Number(p.cantidadDeseada) || 0) + delta)
+        return { ...p, cantidadDeseada: next }
+      }),
+    )
+  }, [])
+
+  const handleCatalogKeyDown = useCallback(
+    (e) => {
+      if (e.key !== "Enter") return
+      e.preventDefault()
+      if (catalogOptions[0]) handleAddProduct(catalogOptions[0])
+    },
+    [catalogOptions, handleAddProduct],
+  )
+
   const invalidQuantities = useMemo(
     () => selectedProducts.filter((p) => !p.cantidadDeseada || p.cantidadDeseada <= 0),
     [selectedProducts],
   )
+
+  const filteredSelectedProducts = useMemo(() => {
+    const q = selectedQuery.trim().toLowerCase()
+    if (!q) return selectedProducts
+    return selectedProducts.filter(
+      (p) =>
+        p.nombre?.toLowerCase().includes(q) ||
+        p.codigo?.toLowerCase().includes(q),
+    )
+  }, [selectedProducts, selectedQuery])
 
   const handleSave = async () => {
     setFormError("")
@@ -323,26 +383,27 @@ const PlantillasPage = () => {
   const listLoading = contextLoading && plantillas.length === 0
 
   return (
-    <Container maxWidth="lg" sx={{ py: { xs: 2, sm: 3 }, pb: 12 }}>
+    <Container maxWidth="lg" className="page-enter" sx={{ py: { xs: 2, sm: 3 }, px: { xs: 2, sm: 3 }, pb: 12 }}>
       <Backdrop
         open={saving}
         sx={{
           zIndex: (t) => t.zIndex.modal + 2,
           backdropFilter: "blur(5px)",
-          bgcolor: "rgba(15, 23, 42, 0.42)",
+          bgcolor: "rgba(10, 47, 40, 0.42)",
         }}
       >
         <Fade in={saving}>
           <Paper
-            elevation={14}
+            elevation={0}
             sx={{
               px: 4,
               py: 3,
               maxWidth: 380,
               textAlign: "center",
-              borderRadius: 3,
+              borderRadius: "10px",
               border: "1px solid",
               borderColor: "divider",
+              boxShadow: "0 8px 28px rgba(12,26,22,0.12)",
             }}
           >
             <Box sx={{ position: "relative", display: "inline-flex", mb: 2 }}>
@@ -376,7 +437,7 @@ const PlantillasPage = () => {
 
       <Stack direction="row" alignItems="flex-start" justifyContent="space-between" gap={2} sx={{ mb: 2 }}>
         <Box>
-          <Typography variant="h5" fontWeight="bold" sx={{ fontSize: { xs: "1.25rem", sm: "1.5rem" } }}>
+          <Typography className="brand-font" sx={{ fontSize: { xs: "1.45rem", sm: "1.75rem" }, fontWeight: 800 }}>
             Plantillas de conteo
           </Typography>
           <Typography variant="body2" color="text.secondary">
@@ -416,9 +477,9 @@ const PlantillasPage = () => {
       </Stack>
 
       {listLoading ? (
-        <Stack spacing={1.5}>
-          {[1, 2, 3].map((i) => (
-            <Skeleton key={i} variant="rounded" height={88} sx={{ borderRadius: 2 }} />
+        <Stack spacing={1}>
+          {[1, 2, 3, 4].map((i) => (
+            <Skeleton key={i} variant="rounded" height={64} sx={{ borderRadius: "8px" }} />
           ))}
         </Stack>
       ) : filteredPlantillas.length === 0 ? (
@@ -428,76 +489,206 @@ const PlantillasPage = () => {
             : "Ninguna plantilla coincide con la búsqueda."}
         </Alert>
       ) : (
-        <>
-          <Grid container spacing={1.5}>
+        <Paper
+          variant="outlined"
+          sx={{
+            borderRadius: "10px",
+            overflow: "hidden",
+            borderColor: brand.line,
+          }}
+        >
+          {/* Cabecera desktop */}
+          <Box
+            sx={{
+              display: { xs: "none", sm: "grid" },
+              gridTemplateColumns: "minmax(0, 1.4fr) minmax(0, 1fr) 110px 88px",
+              gap: 1.5,
+              px: 2,
+              py: 1.1,
+              bgcolor: "#F7FAF8",
+              borderBottom: `1px solid ${brand.line}`,
+            }}
+          >
+            <Typography variant="caption" fontWeight={800} color="text.secondary">
+              Plantilla
+            </Typography>
+            <Typography variant="caption" fontWeight={800} color="text.secondary">
+              Descripción
+            </Typography>
+            <Typography variant="caption" fontWeight={800} color="text.secondary" textAlign="center">
+              Productos
+            </Typography>
+            <Typography variant="caption" fontWeight={800} color="text.secondary" textAlign="right">
+              Acciones
+            </Typography>
+          </Box>
+
+          <Stack divider={<Box sx={{ borderBottom: `1px solid ${brand.line}` }} />}>
             {paginatedPlantillas.map((plantilla) => {
               const enUso = isPlantillaEnUso(plantilla.id)
               const n = plantilla.productos?.length ?? 0
               return (
-                <Grid item xs={12} key={plantilla.id}>
-                  <Card
-                    variant="outlined"
-                    sx={{
-                      borderRadius: 2,
-                      transition: "box-shadow 0.2s, border-color 0.2s",
-                      "&:hover": { boxShadow: 2, borderColor: "primary.light" },
-                    }}
+                <Box
+                  key={plantilla.id}
+                  role="button"
+                  tabIndex={enUso ? -1 : 0}
+                  aria-disabled={enUso}
+                  onClick={() => {
+                    if (!enUso) openEditorWith(plantilla)
+                  }}
+                  onKeyDown={(e) => {
+                    if (enUso) return
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault()
+                      openEditorWith(plantilla)
+                    }
+                  }}
+                  sx={{
+                    display: "grid",
+                    gridTemplateColumns: {
+                      xs: "minmax(0, 1fr) auto",
+                      sm: "minmax(0, 1.4fr) minmax(0, 1fr) 110px 88px",
+                    },
+                    gap: { xs: 1, sm: 1.5 },
+                    alignItems: "center",
+                    px: { xs: 1.5, sm: 2 },
+                    py: { xs: 1.35, sm: 1.25 },
+                    minHeight: { xs: 68, sm: 64 },
+                    cursor: enUso ? "not-allowed" : "pointer",
+                    bgcolor: enUso ? "rgba(180, 83, 9, 0.04)" : "background.paper",
+                    opacity: enUso ? 0.88 : 1,
+                    transition: "background-color 0.12s ease",
+                    "@media (hover: hover)": {
+                      "&:hover": enUso
+                        ? undefined
+                        : {
+                            bgcolor: "#F3F7F5",
+                          },
+                    },
+                    "&:active": enUso
+                      ? undefined
+                      : {
+                          bgcolor: "#EAF2EF",
+                        },
+                    outline: "none",
+                    "&:focus-visible": {
+                      bgcolor: "#EAF2EF",
+                      boxShadow: `inset 0 0 0 2px ${brand.forest}`,
+                    },
+                  }}
+                >
+                  {/* Nombre + meta móvil */}
+                  <Box sx={{ minWidth: 0 }}>
+                    <Stack direction="row" alignItems="center" gap={0.75} flexWrap="wrap">
+                      <Typography
+                        fontWeight={800}
+                        sx={{
+                          fontSize: { xs: "0.98rem", sm: "1rem" },
+                          lineHeight: 1.25,
+                          wordBreak: "break-word",
+                        }}
+                      >
+                        {plantilla.nombre}
+                      </Typography>
+                      {enUso && (
+                        <Chip
+                          size="small"
+                          icon={<WarningAmber sx={{ "&&": { fontSize: 15 } }} />}
+                          label="En uso"
+                          color="warning"
+                          sx={{ height: 22, fontWeight: 700 }}
+                        />
+                      )}
+                    </Stack>
+                    <Typography
+                      variant="caption"
+                      color="text.secondary"
+                      fontWeight={600}
+                      sx={{ display: { xs: "block", sm: "none" }, mt: 0.35 }}
+                      noWrap
+                    >
+                      {n} producto{n !== 1 ? "s" : ""}
+                      {plantilla.descripcion ? ` · ${plantilla.descripcion}` : ""}
+                    </Typography>
+                  </Box>
+
+                  {/* Descripción desktop */}
+                  <Typography
+                    variant="body2"
+                    color="text.secondary"
+                    noWrap
+                    sx={{ display: { xs: "none", sm: "block" } }}
                   >
-                    <CardContent sx={{ py: 1.75, "&:last-child": { pb: 1.75 } }}>
-                      <Stack direction="row" alignItems="flex-start" justifyContent="space-between" gap={1}>
-                        <Box sx={{ minWidth: 0, flex: 1 }}>
-                          <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
-                            <Typography variant="subtitle1" fontWeight={700} sx={{ wordBreak: "break-word" }}>
-                              {plantilla.nombre}
-                            </Typography>
-                            {enUso && (
-                              <Chip
-                                size="small"
-                                icon={<WarningAmber sx={{ "&&": { fontSize: 16 } }} />}
-                                label="En uso"
-                                color="warning"
-                                variant="filled"
-                              />
-                            )}
-                          </Stack>
-                          {plantilla.descripcion ? (
-                            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                              {plantilla.descripcion}
-                            </Typography>
-                          ) : (
-                            <Typography variant="caption" color="text.disabled" sx={{ mt: 0.5, display: "block" }}>
-                              Sin descripción
-                            </Typography>
-                          )}
-                          <Stack direction="row" spacing={0.75} sx={{ mt: 1 }} flexWrap="wrap" useFlexGap>
-                            <Chip size="small" label={`${n} producto${n !== 1 ? "s" : ""}`} color="primary" variant="outlined" />
-                          </Stack>
-                        </Box>
-                        <Stack direction="row">
-                          <Tooltip title={enUso ? "No se puede editar mientras haya un conteo activo" : "Editar"}>
-                            <span>
-                              <IconButton color="primary" onClick={() => openEditorWith(plantilla)} disabled={enUso} size="small">
-                                <Edit />
-                              </IconButton>
-                            </span>
-                          </Tooltip>
-                          <Tooltip title={enUso ? "No se puede eliminar mientras haya un conteo activo" : "Eliminar"}>
-                            <span>
-                              <IconButton color="error" onClick={() => requestDelete(plantilla)} disabled={enUso} size="small">
-                                <Delete />
-                              </IconButton>
-                            </span>
-                          </Tooltip>
-                        </Stack>
-                      </Stack>
-                    </CardContent>
-                  </Card>
-                </Grid>
+                    {plantilla.descripcion || "—"}
+                  </Typography>
+
+                  {/* Cantidad desktop */}
+                  <Box sx={{ display: { xs: "none", sm: "flex" }, justifyContent: "center" }}>
+                    <Chip
+                      size="small"
+                      label={`${n}`}
+                      sx={{
+                        minWidth: 40,
+                        fontWeight: 800,
+                        bgcolor: "#E7F0ED",
+                        color: brand.forest,
+                      }}
+                    />
+                  </Box>
+
+                  {/* Acciones */}
+                  <Stack
+                    direction="row"
+                    alignItems="center"
+                    justifyContent="flex-end"
+                    spacing={0.25}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <Tooltip title={enUso ? "Hay un conteo activo con esta plantilla" : "Eliminar"}>
+                      <span>
+                        <IconButton
+                          color="error"
+                          size="small"
+                          disabled={enUso}
+                          aria-label="eliminar plantilla"
+                          onClick={() => requestDelete(plantilla)}
+                          sx={{ width: 40, height: 40 }}
+                        >
+                          <Delete fontSize="small" />
+                        </IconButton>
+                      </span>
+                    </Tooltip>
+                    <Box
+                      sx={{
+                        display: { xs: "grid", sm: "none" },
+                        placeItems: "center",
+                        color: enUso ? "text.disabled" : brand.muted,
+                        width: 28,
+                      }}
+                      aria-hidden
+                    >
+                      <ChevronRight />
+                    </Box>
+                    <Tooltip title={enUso ? "No se puede editar mientras haya un conteo activo" : "Editar"}>
+                      <Box
+                        sx={{
+                          display: { xs: "none", sm: "grid" },
+                          placeItems: "center",
+                          color: enUso ? "text.disabled" : brand.forest,
+                          width: 28,
+                        }}
+                        aria-hidden
+                      >
+                        <Edit fontSize="small" />
+                      </Box>
+                    </Tooltip>
+                  </Stack>
+                </Box>
               )
             })}
-          </Grid>
+          </Stack>
 
-          <Paper variant="outlined" sx={{ mt: 2, borderRadius: 2 }}>
+          <Box sx={{ borderTop: `1px solid ${brand.line}` }}>
             <TablePagination
               component="div"
               count={filteredPlantillas.length}
@@ -506,11 +697,17 @@ const PlantillasPage = () => {
               rowsPerPage={rowsPerPage}
               onRowsPerPageChange={handleChangeRowsPerPage}
               rowsPerPageOptions={[12, 24, 48]}
-              labelRowsPerPage="Por página:"
+              labelRowsPerPage={isXs ? "Filas" : "Por página:"}
               labelDisplayedRows={({ from, to, count }) => `${from}-${to} de ${count}`}
+              sx={{
+                "& .MuiTablePagination-toolbar": {
+                  minHeight: 56,
+                  px: { xs: 1, sm: 2 },
+                },
+              }}
             />
-          </Paper>
-        </>
+          </Box>
+        </Paper>
       )}
 
       <Dialog
@@ -518,36 +715,72 @@ const PlantillasPage = () => {
         onClose={(_, reason) => {
           if (reason === "backdropClick" || reason === "escapeKeyDown") requestCloseEditor()
         }}
-        maxWidth="md"
+        maxWidth="lg"
         fullWidth
         fullScreen={isXs}
-        TransitionProps={{ onExited: () => setUnsavedDialog(false) }}
-        PaperProps={{ sx: { borderRadius: { sm: 2 } } }}
+        TransitionProps={{
+          onExited: () => setUnsavedDialog(false),
+          onEntered: () => catalogSearchRef.current?.focus(),
+        }}
+        PaperProps={{
+          sx: {
+            borderRadius: { xs: 0, sm: "10px" },
+            height: { md: "min(860px, 92vh)" },
+            maxHeight: { xs: "100%", md: "92vh" },
+            display: "flex",
+            flexDirection: "column",
+          },
+        }}
       >
-        <DialogTitle sx={{ pr: 6 }}>
-          <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1}>
-            <Stack direction="row" alignItems="center" gap={1}>
-              <PlaylistAdd color="primary" />
-              <Box>
-                <Typography variant="h6">{editingPlantilla ? "Editar plantilla" : "Nueva plantilla"}</Typography>
-                <Typography variant="caption" color="text.secondary">
-                  {editingPlantilla ? "Los cambios reemplazan la lista de productos en el servidor." : "Definí nombre y productos con cantidad esperada."}
-                </Typography>
-              </Box>
-            </Stack>
+        <DialogTitle sx={{ pr: 6, pb: 1.5, flexShrink: 0 }}>
+          <Stack direction="row" alignItems="center" gap={1.25}>
+            <Box
+              sx={{
+                width: 40,
+                height: 40,
+                borderRadius: "8px",
+                bgcolor: "#E7F0ED",
+                color: brand.forest,
+                display: "grid",
+                placeItems: "center",
+                flexShrink: 0,
+              }}
+            >
+              <PlaylistAdd />
+            </Box>
+            <Box sx={{ minWidth: 0, flex: 1 }}>
+              <Typography className="brand-font" sx={{ fontWeight: 800, fontSize: "1.2rem", lineHeight: 1.2 }}>
+                {editingPlantilla ? "Editar plantilla" : "Nueva plantilla"}
+              </Typography>
+              <Typography variant="caption" color="text.secondary" fontWeight={600}>
+                Buscá a la izquierda · Ajustá cantidades a la derecha
+              </Typography>
+            </Box>
             <IconButton aria-label="cerrar" onClick={requestCloseEditor} disabled={saving} sx={{ position: "absolute", right: 8, top: 8 }}>
               <Close />
             </IconButton>
           </Stack>
         </DialogTitle>
-        <DialogContent dividers sx={{ p: { xs: 2, sm: 3 } }}>
+
+        <DialogContent
+          dividers
+          sx={{
+            p: { xs: 1.5, sm: 2.5 },
+            flex: 1,
+            minHeight: 0,
+            display: "flex",
+            flexDirection: "column",
+            gap: 2,
+            overflow: "hidden",
+          }}
+        >
           {formError && (
-            <Alert severity="error" sx={{ mb: 2 }} onClose={() => setFormError("")}>
+            <Alert severity="error" sx={{ flexShrink: 0 }} onClose={() => setFormError("")}>
               {formError}
             </Alert>
           )}
 
-          <Stack spacing={2}>
+          <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ flexShrink: 0 }}>
             <TextField
               label="Nombre"
               required
@@ -556,153 +789,331 @@ const PlantillasPage = () => {
               onChange={(e) => setFormData((f) => ({ ...f, nombre: e.target.value }))}
               placeholder="Ej.: Bebidas sin alcohol"
               disabled={saving}
+              sx={{ "& .MuiInputBase-root": { minHeight: 48 } }}
             />
             <TextField
               label="Descripción (opcional)"
               fullWidth
-              multiline
-              minRows={2}
               value={formData.descripcion}
               onChange={(e) => setFormData((f) => ({ ...f, descripcion: e.target.value }))}
               disabled={saving}
+              sx={{ "& .MuiInputBase-root": { minHeight: 48 } }}
             />
+          </Stack>
 
-            <Divider>
-              <Chip size="small" label="Productos en la plantilla" />
-            </Divider>
-
-            <Box>
-              <Typography variant="subtitle2" fontWeight={600} gutterBottom>
-                Agregar producto
-              </Typography>
-              <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
-                Buscá por nombre, código o rubro. Se agrega con cantidad 1; podés cambiarla en la tabla.
-              </Typography>
-              <Autocomplete
-                options={autocompleteOptions}
-                getOptionLabel={(option) => (typeof option === "string" ? option : `${option.codigo} — ${option.nombre}`)}
-                filterOptions={(x) => x}
-                inputValue={productQuery}
-                onInputChange={(_, v) => setProductQuery(v)}
-                onChange={(_, value) => {
-                  if (value && typeof value === "object") handleAddFromAutocomplete(value)
-                }}
-                disabled={saving || products.length === 0}
-                noOptionsText={
-                  products.length === 0
-                    ? "No hay productos en el catálogo"
-                    : debouncedProductQuery.trim().length === 0
-                      ? "Escribí para buscar o elegí de la lista (primeros del catálogo)"
-                      : "Sin coincidencias"
-                }
-                renderInput={(params) => (
-                  <TextField
-                    {...params}
-                    placeholder="Buscar producto…"
-                    InputProps={{
-                      ...params.InputProps,
-                      startAdornment: (
-                        <InputAdornment position="start">
-                          <Search fontSize="small" />
-                        </InputAdornment>
-                      ),
-                    }}
+          <Box
+            sx={{
+              flex: 1,
+              minHeight: 0,
+              display: "grid",
+              gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" },
+              gap: 1.5,
+              alignItems: "stretch",
+            }}
+          >
+            {/* Columna: catálogo */}
+            <Paper
+              variant="outlined"
+              sx={{
+                borderRadius: "10px",
+                display: "flex",
+                flexDirection: "column",
+                minHeight: { xs: 280, md: 0 },
+                overflow: "hidden",
+                borderColor: brand.line,
+              }}
+            >
+              <Box sx={{ p: 1.5, pb: 1, borderBottom: `1px solid ${brand.line}`, bgcolor: "#F7FAF8" }}>
+                <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 1 }}>
+                  <Typography fontWeight={800} sx={{ fontSize: "0.95rem" }}>
+                    Catálogo
+                  </Typography>
+                  <Chip
+                    size="small"
+                    label={`${catalogOptions.length} disponibles`}
+                    sx={{ bgcolor: "#E7F0ED", color: brand.forest, fontWeight: 700 }}
                   />
-                )}
-                renderOption={(props, option) => (
-                  <li {...props} key={option.id}>
-                    <Box sx={{ width: "100%", py: 0.25 }}>
-                      <Typography variant="body2" noWrap fontWeight={600}>
-                        {option.nombre}
-                      </Typography>
-                      <Typography variant="caption" color="text.secondary">
-                        {option.codigo} · Stock {stockOf(option)}
-                        {option.categoria ? ` · ${option.categoria}` : ""}
-                      </Typography>
-                    </Box>
-                  </li>
-                )}
-              />
-            </Box>
+                </Stack>
+                <TextField
+                  inputRef={catalogSearchRef}
+                  fullWidth
+                  size="small"
+                  placeholder="Buscar por nombre, código o rubro…"
+                  value={productQuery}
+                  onChange={(e) => setProductQuery(e.target.value)}
+                  onKeyDown={handleCatalogKeyDown}
+                  disabled={saving || products.length === 0}
+                  InputProps={{
+                    startAdornment: (
+                      <InputAdornment position="start">
+                        <Search fontSize="small" />
+                      </InputAdornment>
+                    ),
+                    endAdornment: productQuery ? (
+                      <InputAdornment position="end">
+                        <IconButton size="small" aria-label="limpiar" onClick={() => setProductQuery("")}>
+                          <Close fontSize="small" />
+                        </IconButton>
+                      </InputAdornment>
+                    ) : null,
+                  }}
+                  helperText={isMdUp ? "Enter agrega el primero de la lista" : "Tocá un producto para agregarlo"}
+                  FormHelperTextProps={{ sx: { mx: 0, mt: 0.75 } }}
+                />
+              </Box>
 
-            <Box>
-              <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 1 }}>
-                <Typography variant="subtitle2" fontWeight={600}>
-                  Lista ({selectedProducts.length})
-                </Typography>
-                {invalidQuantities.length > 0 && (
-                  <Chip size="small" color="error" label={`${invalidQuantities.length} cantidad inválida`} variant="outlined" />
+              <Box sx={{ flex: 1, overflow: "auto", minHeight: 0 }}>
+                {products.length === 0 ? (
+                  <Alert severity="warning" sx={{ m: 1.5 }}>
+                    No hay productos en el catálogo. Cargalos desde Productos.
+                  </Alert>
+                ) : catalogOptions.length === 0 ? (
+                  <Box sx={{ p: 2.5, textAlign: "center" }}>
+                    <Typography variant="body2" color="text.secondary" fontWeight={600}>
+                      {debouncedProductQuery.trim()
+                        ? "Sin coincidencias (o ya están todos en la plantilla)"
+                        : "Todos los productos del catálogo ya están en la plantilla"}
+                    </Typography>
+                  </Box>
+                ) : (
+                  <List disablePadding dense>
+                    {catalogOptions.map((option) => (
+                      <ListItemButton
+                        key={option.id}
+                        disabled={saving}
+                        onClick={() => handleAddProduct(option)}
+                        sx={{
+                          py: 1.15,
+                          px: 1.5,
+                          gap: 1,
+                          borderBottom: `1px solid ${brand.line}`,
+                          "&:active": { bgcolor: "action.selected" },
+                        }}
+                      >
+                        <Box sx={{ flex: 1, minWidth: 0 }}>
+                          <Typography fontWeight={700} sx={{ fontSize: "0.92rem", lineHeight: 1.25 }} noWrap>
+                            {option.nombre}
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary" fontWeight={600} noWrap display="block">
+                            {option.codigo} · Stock {stockOf(option)}
+                            {option.categoria ? ` · ${option.categoria}` : ""}
+                          </Typography>
+                        </Box>
+                        <Box
+                          component="span"
+                          sx={{
+                            width: 34,
+                            height: 34,
+                            borderRadius: "6px",
+                            bgcolor: brand.accentSoft,
+                            color: brand.accent,
+                            display: "grid",
+                            placeItems: "center",
+                            flexShrink: 0,
+                          }}
+                        >
+                          <Add fontSize="small" />
+                        </Box>
+                      </ListItemButton>
+                    ))}
+                  </List>
                 )}
-              </Stack>
+              </Box>
+            </Paper>
 
-              {selectedProducts.length === 0 ? (
-                <Alert severity="info">Todavía no agregaste productos. Usá el buscador de arriba.</Alert>
-              ) : (
-                <TableContainer component={Paper} variant="outlined" sx={{ maxHeight: { xs: 360, sm: 420 }, borderRadius: 2 }}>
-                  <Table size="small" stickyHeader>
-                    <TableHead>
-                      <TableRow>
-                        <TableCell sx={{ fontWeight: 700, bgcolor: "grey.100" }}>Código</TableCell>
-                        <TableCell sx={{ fontWeight: 700, bgcolor: "grey.100" }}>Producto</TableCell>
-                        <TableCell align="center" sx={{ fontWeight: 700, bgcolor: "grey.100", width: 110 }}>
-                          Stock
-                        </TableCell>
-                        <TableCell align="center" sx={{ fontWeight: 700, bgcolor: "grey.100", width: 120 }}>
-                          Cant. deseada
-                        </TableCell>
-                        <TableCell align="right" sx={{ fontWeight: 700, bgcolor: "grey.100", width: 56 }} />
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      {selectedProducts.map((row) => {
-                        const bad = !row.cantidadDeseada || row.cantidadDeseada <= 0
-                        return (
-                          <TableRow key={row.productoId} hover selected={bad}>
-                            <TableCell sx={{ fontWeight: 600, whiteSpace: "nowrap" }}>{row.codigo}</TableCell>
-                            <TableCell>
-                              <Typography variant="body2" sx={{ fontWeight: 500 }}>
+            {/* Columna: seleccionados */}
+            <Paper
+              variant="outlined"
+              sx={{
+                borderRadius: "10px",
+                display: "flex",
+                flexDirection: "column",
+                minHeight: { xs: 280, md: 0 },
+                overflow: "hidden",
+                borderColor: brand.line,
+              }}
+            >
+              <Box sx={{ p: 1.5, pb: 1, borderBottom: `1px solid ${brand.line}`, bgcolor: brand.accentSoft }}>
+                <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1} sx={{ mb: 1 }}>
+                  <Box>
+                    <Typography fontWeight={800} sx={{ fontSize: "0.95rem" }}>
+                      En la plantilla
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary" fontWeight={600}>
+                      {selectedQuery.trim()
+                        ? `${filteredSelectedProducts.length} de ${selectedProducts.length}`
+                        : `${selectedProducts.length} producto${selectedProducts.length === 1 ? "" : "s"}`}
+                      {lastAddedId && !selectedQuery.trim() ? " · último agregado arriba" : ""}
+                    </Typography>
+                  </Box>
+                  {invalidQuantities.length > 0 ? (
+                    <Chip size="small" color="error" label={`${invalidQuantities.length} cant. inválida`} />
+                  ) : selectedProducts.length > 0 ? (
+                    <Chip
+                      size="small"
+                      icon={<CheckCircle sx={{ fontSize: "16px !important" }} />}
+                      label="Listo"
+                      sx={{ bgcolor: "#ECFDF3", color: brand.ok, fontWeight: 700 }}
+                    />
+                  ) : null}
+                </Stack>
+                <TextField
+                  fullWidth
+                  size="small"
+                  placeholder="Buscar en la plantilla…"
+                  value={selectedQuery}
+                  onChange={(e) => setSelectedQuery(e.target.value)}
+                  disabled={saving || selectedProducts.length === 0}
+                  InputProps={{
+                    startAdornment: (
+                      <InputAdornment position="start">
+                        <Search fontSize="small" />
+                      </InputAdornment>
+                    ),
+                    endAdornment: selectedQuery ? (
+                      <InputAdornment position="end">
+                        <IconButton size="small" aria-label="limpiar" onClick={() => setSelectedQuery("")}>
+                          <Close fontSize="small" />
+                        </IconButton>
+                      </InputAdornment>
+                    ) : null,
+                  }}
+                />
+              </Box>
+
+              <Box ref={selectedListRef} sx={{ flex: 1, overflow: "auto", minHeight: 0, p: 1 }}>
+                {selectedProducts.length === 0 ? (
+                  <Box sx={{ p: 3, textAlign: "center" }}>
+                    <Inventory2 sx={{ fontSize: 40, color: brand.line, mb: 1 }} />
+                    <Typography fontWeight={700} gutterBottom>
+                      Todavía vacío
+                    </Typography>
+                    <Typography variant="body2" color="text.secondary">
+                      Elegí productos del catálogo{isMdUp ? " de la izquierda" : " de arriba"}.
+                    </Typography>
+                  </Box>
+                ) : filteredSelectedProducts.length === 0 ? (
+                  <Box sx={{ p: 3, textAlign: "center" }}>
+                    <Typography fontWeight={700} gutterBottom>
+                      Sin coincidencias
+                    </Typography>
+                    <Typography variant="body2" color="text.secondary">
+                      No hay productos en la plantilla con «{selectedQuery.trim()}»
+                    </Typography>
+                  </Box>
+                ) : (
+                  <Stack spacing={1}>
+                    {filteredSelectedProducts.map((row) => {
+                      const bad = !row.cantidadDeseada || row.cantidadDeseada <= 0
+                      const isFlash = flashId === row.productoId
+                      return (
+                        <Paper
+                          key={row.productoId}
+                          id={`plantilla-row-${row.productoId}`}
+                          variant="outlined"
+                          sx={{
+                            p: 1.25,
+                            borderRadius: "8px",
+                            borderColor: bad ? brand.danger : isFlash ? brand.accent : brand.line,
+                            bgcolor: bad ? "#FEF2F2" : isFlash ? "#FFF7F0" : "background.paper",
+                            transition: "border-color 0.25s ease, background-color 0.25s ease",
+                          }}
+                        >
+                          <Stack direction="row" alignItems="flex-start" gap={1}>
+                            <Box sx={{ flex: 1, minWidth: 0 }}>
+                              <Typography fontWeight={800} sx={{ fontSize: "0.95rem", lineHeight: 1.25 }} noWrap>
                                 {row.nombre}
                               </Typography>
-                            </TableCell>
-                            <TableCell align="center">{row.cantidadSistema}</TableCell>
-                            <TableCell align="center">
-                              <InputBase
-                                type="number"
+                              <Typography variant="caption" color="text.secondary" fontWeight={600}>
+                                {row.codigo} · Stock sist. {row.cantidadSistema}
+                              </Typography>
+                            </Box>
+                            <IconButton
+                              size="small"
+                              color="error"
+                              aria-label="quitar"
+                              disabled={saving}
+                              onClick={() => handleRemoveProduct(row.productoId)}
+                              sx={{ mt: -0.25 }}
+                            >
+                              <Delete fontSize="small" />
+                            </IconButton>
+                          </Stack>
+
+                          <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mt: 1.1 }} gap={1}>
+                            <Typography variant="caption" fontWeight={700} color="text.secondary">
+                              Cant. deseada
+                            </Typography>
+                            <Stack direction="row" alignItems="center" spacing={0.5}>
+                              <IconButton
+                                size="small"
+                                disabled={saving || (row.cantidadDeseada || 0) <= 1}
+                                onClick={() => bumpCantidad(row.productoId, -1)}
+                                sx={{
+                                  border: `1px solid ${brand.line}`,
+                                  borderRadius: "6px",
+                                  width: 36,
+                                  height: 36,
+                                }}
+                              >
+                                <Remove fontSize="small" />
+                              </IconButton>
+                              <TextField
+                                inputRef={(el) => {
+                                  if (el) qtyInputRefs.current.set(row.productoId, el)
+                                  else qtyInputRefs.current.delete(row.productoId)
+                                }}
                                 value={row.cantidadDeseada}
                                 onChange={(e) => handleUpdateCantidadDeseada(row.productoId, e.target.value)}
                                 onFocus={(e) => e.target.select()}
-                                inputProps={{ min: 1, style: { textAlign: "center" } }}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") {
+                                    e.preventDefault()
+                                    catalogSearchRef.current?.focus()
+                                  }
+                                }}
+                                disabled={saving}
+                                inputProps={{
+                                  inputMode: "numeric",
+                                  pattern: "[0-9]*",
+                                  style: { textAlign: "center", fontWeight: 800, fontSize: "1.05rem" },
+                                }}
                                 sx={{
-                                  border: 1,
-                                  borderColor: bad ? "error.main" : "divider",
-                                  borderRadius: 1,
-                                  px: 1,
-                                  py: 0.25,
-                                  width: "100%",
-                                  maxWidth: 88,
-                                  mx: "auto",
-                                  display: "block",
-                                  bgcolor: bad ? "error.50" : "background.paper",
+                                  width: 72,
+                                  "& .MuiInputBase-root": {
+                                    minHeight: 36,
+                                    bgcolor: bad ? "#FEE2E2" : "#fff",
+                                  },
                                 }}
                               />
-                            </TableCell>
-                            <TableCell align="right">
-                              <IconButton size="small" color="error" onClick={() => handleRemoveProduct(row.productoId)} disabled={saving}>
-                                <Delete fontSize="small" />
+                              <IconButton
+                                size="small"
+                                disabled={saving}
+                                onClick={() => bumpCantidad(row.productoId, 1)}
+                                sx={{
+                                  border: `1px solid ${brand.line}`,
+                                  borderRadius: "6px",
+                                  width: 36,
+                                  height: 36,
+                                  bgcolor: brand.accentSoft,
+                                }}
+                              >
+                                <Add fontSize="small" />
                               </IconButton>
-                            </TableCell>
-                          </TableRow>
-                        )
-                      })}
-                    </TableBody>
-                  </Table>
-                </TableContainer>
-              )}
-            </Box>
-          </Stack>
+                            </Stack>
+                          </Stack>
+                        </Paper>
+                      )
+                    })}
+                  </Stack>
+                )}
+              </Box>
+            </Paper>
+          </Box>
         </DialogContent>
-        <DialogActions sx={{ px: 3, py: 2, flexDirection: { xs: "column-reverse", sm: "row" }, gap: 1 }}>
-          <Button fullWidth variant="outlined" onClick={requestCloseEditor} disabled={saving}>
+
+        <DialogActions sx={{ px: 2.5, py: 2, flexDirection: { xs: "column-reverse", sm: "row" }, gap: 1, flexShrink: 0 }}>
+          <Button fullWidth variant="outlined" onClick={requestCloseEditor} disabled={saving} sx={{ minHeight: 48 }}>
             Cancelar
           </Button>
           <Button
@@ -710,12 +1121,8 @@ const PlantillasPage = () => {
             variant="contained"
             startIcon={saving ? undefined : <Save />}
             onClick={handleSave}
-            disabled={
-              saving ||
-              !formData.nombre?.trim() ||
-              selectedProducts.length === 0 ||
-              invalidQuantities.length > 0
-            }
+            disabled={saving || !formData.nombre?.trim() || selectedProducts.length === 0 || invalidQuantities.length > 0}
+            sx={{ minHeight: 48, fontWeight: 800 }}
           >
             {saving ? (
               <Stack direction="row" alignItems="center" justifyContent="center" spacing={1}>

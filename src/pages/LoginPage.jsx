@@ -1,10 +1,22 @@
-"use client"
-
 import { useState, useEffect } from "react"
 import { useNavigate } from "react-router-dom"
 import { useAuth } from "../contexts/AuthContext"
-import { Container, Paper, TextField, Button, Typography, Box, Alert, InputAdornment, IconButton } from "@mui/material"
-import { Visibility, VisibilityOff, Inventory, Login as LoginIcon } from "@mui/icons-material"
+import {
+  Container,
+  Paper,
+  TextField,
+  Button,
+  Typography,
+  Box,
+  Alert,
+  InputAdornment,
+  IconButton,
+  CircularProgress,
+} from "@mui/material"
+import { Visibility, VisibilityOff } from "@mui/icons-material"
+import { motion } from "framer-motion"
+import BrandMark from "../components/BrandMark"
+import { brand } from "../theme/theme"
 
 const LoginPage = () => {
   const navigate = useNavigate()
@@ -27,22 +39,20 @@ const LoginPage = () => {
     setLoading(true)
 
     if (!username || !password) {
-      setError("Por favor complete todos los campos")
+      setError("Completá usuario y contraseña")
       setLoading(false)
       return
     }
 
     try {
       const result = await login(username, password)
-
       if (result.success) {
         navigate("/dashboard", { replace: true })
       } else {
         setError(result.error || "Error al iniciar sesión")
       }
-    } catch (error) {
-      console.error("[v0] Error en handleSubmit:", error)
-      setError("Error de conexión. Verifica que el servidor esté corriendo.")
+    } catch {
+      setError("Error de conexión. Verificá que el servidor esté disponible.")
     } finally {
       setLoading(false)
     }
@@ -51,128 +61,136 @@ const LoginPage = () => {
   return (
     <Box
       sx={{
-        minHeight: "100vh",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        background: "linear-gradient(135deg, #1976d2 0%, #1565c0 100%)",
-        padding: { xs: 2, sm: 2 },
+        minHeight: "100dvh",
+        display: "grid",
+        gridTemplateColumns: { xs: "1fr", md: "minmax(280px, 0.95fr) 1.05fr" },
       }}
     >
-      <Container maxWidth="xs">
-        <Paper
-          elevation={6}
+      <Box
+        sx={{
+          display: { xs: "none", md: "flex" },
+          flexDirection: "column",
+          justifyContent: "space-between",
+          bgcolor: brand.forest,
+          color: "#fff",
+          p: { md: 5, lg: 6 },
+          position: "relative",
+          overflow: "hidden",
+        }}
+      >
+        <Box
           sx={{
-            padding: { xs: 3, sm: 4 },
-            borderRadius: 3,
-            backgroundColor: "white",
+            position: "absolute",
+            inset: 0,
+            backgroundImage: "radial-gradient(rgba(255,255,255,0.08) 1px, transparent 1px)",
+            backgroundSize: "20px 20px",
+            pointerEvents: "none",
           }}
-        >
-          <Box sx={{ textAlign: "center", mb: 3 }}>
-            <Box
-              sx={{
-                display: "inline-flex",
-                alignItems: "center",
-                justifyContent: "center",
-                width: { xs: 70, sm: 80 },
-                height: { xs: 70, sm: 80 },
-                borderRadius: "50%",
-                backgroundColor: "#1976d2",
-                mb: 2,
-              }}
-            >
-              <Inventory sx={{ fontSize: { xs: 36, sm: 40 }, color: "white" }} />
+        />
+        <BrandMark size="lg" light />
+        <Box sx={{ position: "relative", maxWidth: 420 }}>
+          <Typography
+            className="brand-font"
+            sx={{ fontSize: { md: "2.4rem", lg: "2.8rem" }, fontWeight: 800, lineHeight: 1.05, mb: 2 }}
+          >
+            Inventario claro.
+            <br />
+            Conteo ágil.
+          </Typography>
+          <Typography sx={{ color: "rgba(255,255,255,0.78)", fontSize: "1.05rem", lineHeight: 1.55 }}>
+            Pensado para el depósito: escaneá, cargá cantidades y cerrá el día con diferencias útiles.
+          </Typography>
+        </Box>
+        <Typography variant="caption" sx={{ color: "rgba(255,255,255,0.55)", position: "relative" }}>
+          Maxikiosco Barrio · Colector
+        </Typography>
+      </Box>
+
+      <Box
+        sx={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          px: { xs: 2, sm: 3 },
+          py: { xs: 4, sm: 5 },
+          bgcolor: brand.mist,
+          backgroundImage: "radial-gradient(rgba(10, 47, 40, 0.055) 1px, transparent 1px)",
+          backgroundSize: "18px 18px",
+        }}
+      >
+        <Container maxWidth="xs" disableGutters sx={{ width: "100%" }}>
+          <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4 }}>
+            <Box sx={{ display: { xs: "flex", md: "none" }, justifyContent: "center", mb: 3 }}>
+              <BrandMark size="lg" stacked />
             </Box>
-            <Typography
-              variant="h5"
-              fontWeight="bold"
-              color="primary"
-              gutterBottom
-              sx={{ fontSize: { xs: "1.25rem", sm: "1.5rem" } }}
-            >
-              Colector de Datos
-            </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ fontSize: { xs: "0.813rem", sm: "0.875rem" } }}>
-              Colector de datos · Gestión de almacén
-            </Typography>
-          </Box>
 
-          {error && (
-            <Alert severity="error" sx={{ mb: 2 }}>
-              {error}
-            </Alert>
-          )}
-
-          <Box component="form" onSubmit={handleSubmit} sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
-            <TextField
-              label="Usuario"
-              variant="outlined"
-              fullWidth
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              autoComplete="username"
-              autoFocus
+            <Paper
               sx={{
-                "& .MuiInputBase-input": {
-                  fontSize: { xs: "1rem", sm: "1rem" },
-                  py: { xs: 1.75, sm: 1.5 },
-                },
-                "& .MuiInputLabel-root": {
-                  fontSize: { xs: "1rem", sm: "1rem" },
-                },
-              }}
-            />
-
-            <TextField
-              label="Contraseña"
-              variant="outlined"
-              fullWidth
-              type={showPassword ? "text" : "password"}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete="current-password"
-              InputProps={{
-                endAdornment: (
-                  <InputAdornment position="end">
-                    <IconButton onClick={() => setShowPassword(!showPassword)} edge="end">
-                      {showPassword ? <VisibilityOff /> : <Visibility />}
-                    </IconButton>
-                  </InputAdornment>
-                ),
-              }}
-              sx={{
-                "& .MuiInputBase-input": {
-                  fontSize: { xs: "1rem", sm: "1rem" },
-                  py: { xs: 1.75, sm: 1.5 },
-                },
-                "& .MuiInputLabel-root": {
-                  fontSize: { xs: "1rem", sm: "1rem" },
-                },
-              }}
-            />
-
-            <Button
-              type="submit"
-              variant="contained"
-              size="large"
-              fullWidth
-              disabled={loading}
-              startIcon={<LoginIcon />}
-              sx={{
-                mt: 1,
-                py: { xs: 2, sm: 1.5 },
-                fontSize: { xs: "1.063rem", sm: "1rem" },
-                fontWeight: 600,
-                minHeight: { xs: 56, sm: 48 },
+                p: { xs: 3, sm: 4 },
+                borderRadius: "10px",
+                border: `1px solid ${brand.line}`,
+                boxShadow: "0 8px 28px rgba(12,26,22,0.08)",
               }}
             >
-              {loading ? "Iniciando sesión..." : "Iniciar Sesión"}
-            </Button>
-          </Box>
+              <Typography className="brand-font" sx={{ fontSize: "1.45rem", fontWeight: 800, mb: 0.5 }}>
+                Ingresar
+              </Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+                Usá tu usuario del sistema para continuar
+              </Typography>
 
-          
-        </Paper>
-      </Container>
+              {error && (
+                <Alert severity="error" sx={{ mb: 2 }}>
+                  {error}
+                </Alert>
+              )}
+
+              <Box component="form" onSubmit={handleSubmit} sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                <TextField
+                  label="Usuario"
+                  fullWidth
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  autoComplete="username"
+                  autoFocus
+                  disabled={loading}
+                  inputProps={{ style: { fontSize: "1rem" } }}
+                />
+
+                <TextField
+                  label="Contraseña"
+                  fullWidth
+                  type={showPassword ? "text" : "password"}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete="current-password"
+                  disabled={loading}
+                  InputProps={{
+                    endAdornment: (
+                      <InputAdornment position="end">
+                        <IconButton onClick={() => setShowPassword(!showPassword)} edge="end" aria-label="mostrar contraseña">
+                          {showPassword ? <VisibilityOff /> : <Visibility />}
+                        </IconButton>
+                      </InputAdornment>
+                    ),
+                  }}
+                />
+
+                <Button
+                  type="submit"
+                  variant="contained"
+                  size="large"
+                  fullWidth
+                  disabled={loading}
+                  sx={{ mt: 1, minHeight: 54, fontSize: "1.05rem" }}
+                >
+                  {loading ? <CircularProgress size={22} color="inherit" /> : "Entrar"}
+                </Button>
+              </Box>
+            </Paper>
+          </motion.div>
+        </Container>
+      </Box>
     </Box>
   )
 }

@@ -73,7 +73,7 @@ export const productService = {
   update: async (id, data) => {
     try {
       const response = await api.put(`/products/${id}`, mapProductToAPI(data))
-      return response.data.data
+      return mapProductFromAPI(response.data.data) || response.data.data
     } catch (error) {
       console.error("[v0] Error actualizando producto:", error)
       throw error
@@ -104,6 +104,7 @@ export const productService = {
         headers: {
           "Content-Type": "multipart/form-data",
         },
+        timeout: 180000,
       })
 
       console.log("[v0] Respuesta del servidor:", response.data)
@@ -129,6 +130,7 @@ export const productService = {
         headers: {
           "Content-Type": "multipart/form-data",
         },
+        timeout: 180000,
       })
 
       console.log("[v0] Respuesta del servidor:", response.data)

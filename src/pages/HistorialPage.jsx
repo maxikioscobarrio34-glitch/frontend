@@ -36,6 +36,8 @@ import { Close, Delete, Search, FilterList, Download, PlayArrow } from "@mui/ico
 import { formatDate } from "../utils/dateUtils"
 import conteoService from "../services/conteoService"
 import * as XLSX from "xlsx"
+import { brand } from "../theme/theme"
+import PageLoader from "../components/PageLoader"
 
 const HistorialPage = () => {
   const location = useLocation()
@@ -82,12 +84,16 @@ const HistorialPage = () => {
             codigo: p.codigo,
             nombre: p.nombre,
             categoria: p.categoria,
+            precio: p.precio ?? 0,
             cantidadDeseada: p.cantidad_deseada,
             cantidadReal: p.cantidad_real,
             cantidadSistema: p.cantidad_sistema,
+            contado: p.cantidad_real !== null && p.cantidad_real !== undefined,
             faltante: p.faltante,
             sobrante: p.sobrante,
             pedido: p.pedido,
+            faltanteValor: p.faltante_valor,
+            sobranteValor: p.sobrante_valor,
           })) || [],
       }
       setSelectedConteo(conteoMapeado)
@@ -138,10 +144,20 @@ const HistorialPage = () => {
     setPage(0)
   }
 
+  const toLocalDateKey = (value) => {
+    if (!value) return ""
+    const d = new Date(value)
+    if (Number.isNaN(d.getTime())) return ""
+    const y = d.getFullYear()
+    const m = String(d.getMonth() + 1).padStart(2, "0")
+    const day = String(d.getDate()).padStart(2, "0")
+    return `${y}-${m}-${day}`
+  }
+
   const conteosFiltrados = conteos.filter((conteo) => {
     const matchPlantilla = conteo.plantilla_nombre?.toLowerCase().includes(searchPlantilla.toLowerCase())
     const matchUsuario = conteo.usuario_nombre?.toLowerCase().includes(searchUsuario.toLowerCase())
-    const matchFecha = searchFecha ? conteo.fecha_inicio?.includes(searchFecha) : true
+    const matchFecha = searchFecha ? toLocalDateKey(conteo.fecha_inicio) === searchFecha : true
     return matchPlantilla && matchUsuario && matchFecha
   })
 
@@ -157,12 +173,15 @@ const HistorialPage = () => {
       Código: p.codigo,
       Producto: p.nombre,
       Categoría: p.categoria || "Sin categoría",
-      "Cantidad Deseada": p.cantidadDeseada || 0,
-      "Cantidad Real": p.cantidadReal || 0,
-      "Cantidad Sistema": p.cantidadSistema || 0,
-      Faltante: p.faltante || 0,
-      Sobrante: p.sobrante || 0,
-      Pedido: p.pedido || 0,
+      Precio: p.precio ?? 0,
+      "Cantidad Deseada": p.cantidadDeseada ?? 0,
+      "Cantidad Real": p.contado ? p.cantidadReal : "No contado",
+      "Cantidad Sistema": p.cantidadSistema ?? 0,
+      Faltante: p.contado ? p.faltante ?? 0 : "",
+      Sobrante: p.contado ? p.sobrante ?? 0 : "",
+      Pedido: p.contado ? p.pedido ?? 0 : "",
+      "Valor Faltante": p.contado ? p.faltanteValor ?? 0 : "",
+      "Valor Sobrante": p.contado ? p.sobranteValor ?? 0 : "",
     }))
 
     const ws = XLSX.utils.json_to_sheet(productosParaExportar)
@@ -204,45 +223,57 @@ const HistorialPage = () => {
 
       let matchTipo = true
       if (filtroTipo === "faltante") {
-        matchTipo = (producto.faltante || 0) > 0
+        matchTipo = producto.contado && (producto.faltante || 0) > 0
       } else if (filtroTipo === "sobrante") {
-        matchTipo = (producto.sobrante || 0) > 0
+        matchTipo = producto.contado && (producto.sobrante || 0) > 0
       } else if (filtroTipo === "sin_diferencia") {
-        matchTipo = (producto.faltante || 0) === 0 && (producto.sobrante || 0) === 0
+        matchTipo = producto.contado && (producto.faltante || 0) === 0 && (producto.sobrante || 0) === 0
+      } else if (filtroTipo === "pendiente") {
+        matchTipo = !producto.contado
       }
 
       return matchBusqueda && matchTipo
     }) || []
 
+  const formatMoney = (value) =>
+    new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 }).format(
+      Number(value) || 0,
+    )
+
   const calcularEstadisticas = () => {
     if (!selectedConteo?.productos) return null
 
     const totalProductos = selectedConteo.productos.length
-    const productosConFaltante = selectedConteo.productos.filter((p) => (p.faltante || 0) > 0).length
-    const productosConSobrante = selectedConteo.productos.filter((p) => (p.sobrante || 0) > 0).length
-    const productosSinDiferencia = selectedConteo.productos.filter(
-      (p) => (p.faltante || 0) === 0 && (p.sobrante || 0) === 0,
-    ).length
-    const totalFaltante = selectedConteo.productos.reduce((sum, p) => sum + (p.faltante || 0), 0)
-    const totalSobrante = selectedConteo.productos.reduce((sum, p) => sum + (p.sobrante || 0), 0)
+    const contados = selectedConteo.productos.filter((p) => p.contado)
+    const pendientes = totalProductos - contados.length
+    const productosConFaltante = contados.filter((p) => (p.faltante || 0) > 0).length
+    const productosConSobrante = contados.filter((p) => (p.sobrante || 0) > 0).length
+    const productosSinDiferencia = contados.filter((p) => (p.faltante || 0) === 0 && (p.sobrante || 0) === 0).length
+    const totalFaltante = contados.reduce((sum, p) => sum + (p.faltante || 0), 0)
+    const totalSobrante = contados.reduce((sum, p) => sum + (p.sobrante || 0), 0)
+    const totalFaltanteValor = contados.reduce((sum, p) => sum + (Number(p.faltanteValor) || 0), 0)
+    const totalSobranteValor = contados.reduce((sum, p) => sum + (Number(p.sobranteValor) || 0), 0)
 
     return {
       totalProductos,
+      pendientes,
       productosConFaltante,
       productosConSobrante,
       productosSinDiferencia,
       totalFaltante,
       totalSobrante,
+      totalFaltanteValor,
+      totalSobranteValor,
     }
   }
 
   const estadisticas = calcularEstadisticas()
 
   return (
-    <Container maxWidth="lg" sx={{ py: { xs: 2, sm: 3 }, pb: 10 }}>
+    <Container maxWidth="lg" className="page-enter" sx={{ py: { xs: 2, sm: 3 }, px: { xs: 2, sm: 3 }, pb: 10 }}>
       <Box sx={{ mb: { xs: 2, sm: 3 } }}>
-        <Typography variant="h5" fontWeight="bold" gutterBottom sx={{ fontSize: { xs: "1.25rem", sm: "1.5rem" } }}>
-          Historial de Conteos
+        <Typography className="brand-font" gutterBottom sx={{ fontSize: { xs: "1.45rem", sm: "1.75rem" }, fontWeight: 800 }}>
+          Historial de conteos
         </Typography>
         <Typography variant="body2" color="text.secondary" sx={{ fontSize: { xs: "0.813rem", sm: "0.875rem" } }}>
           Registro de todos los conteos realizados
@@ -253,11 +284,11 @@ const HistorialPage = () => {
         <Alert severity="info">No hay conteos registrados</Alert>
       ) : (
         <>
-          <Paper sx={{ p: { xs: 2, sm: 2 }, mb: 2 }}>
+          <Paper variant="outlined" sx={{ p: { xs: 2, sm: 2 }, mb: 2, borderRadius: "10px" }}>
             <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 2 }}>
-              <FilterList color="primary" />
-              <Typography variant="subtitle2" fontWeight="bold" sx={{ fontSize: { xs: "0.938rem", sm: "1rem" } }}>
-                Filtros de búsqueda
+              <FilterList sx={{ color: brand.forest }} />
+              <Typography variant="subtitle2" fontWeight={800} sx={{ fontSize: { xs: "0.938rem", sm: "1rem" } }}>
+                Filtros
               </Typography>
             </Box>
             <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
@@ -351,14 +382,24 @@ const HistorialPage = () => {
               <Box sx={{ display: "flex", flexDirection: "column", gap: 2, mb: 2 }}>
                 {conteosPaginados.map((conteo) => {
                   return (
-                    <Card key={conteo.id} sx={{ cursor: "pointer" }}>
-                      <CardContent onClick={() => handleOpenDetail(conteo)} sx={{ p: { xs: 2, sm: 2 } }}>
+                    <Card
+                      key={conteo.id}
+                      sx={{
+                        cursor: "pointer",
+                        transition: "transform 0.12s ease, border-color 0.15s ease",
+                        "&:active": { transform: "scale(0.99)" },
+                        "@media (hover: hover)": {
+                          "&:hover": { borderColor: brand.forest },
+                        },
+                      }}
+                    >
+                      <CardContent onClick={() => handleOpenDetail(conteo)} sx={{ p: { xs: 2, sm: 2 }, minHeight: 88 }}>
                         <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
                           <Box sx={{ flex: 1 }}>
                             <Typography
                               variant="subtitle1"
-                              fontWeight="bold"
-                              sx={{ fontSize: { xs: "1rem", sm: "1.125rem" } }}
+                              fontWeight={800}
+                              sx={{ fontSize: { xs: "1.02rem", sm: "1.125rem" } }}
                             >
                               {conteo.plantilla_nombre}
                             </Typography>
@@ -500,59 +541,59 @@ const HistorialPage = () => {
         </DialogTitle>
         <DialogContent>
           {loadingDetail ? (
-            <Box sx={{ display: "flex", justifyContent: "center", alignItems: "center", minHeight: 200 }}>
-              <Typography>Cargando detalles...</Typography>
-            </Box>
+            <PageLoader label="Cargando detalle…" />
           ) : selectedConteo && selectedConteo.productos && selectedConteo.productos.length > 0 ? (
             <>
               <Grid container spacing={2} sx={{ mb: 3 }}>
                 <Grid item xs={12} sm={6} md={3}>
-                  <Card sx={{ bgcolor: "primary.light", color: "primary.contrastText" }}>
+                  <Card sx={{ bgcolor: brand.forest, color: "#fff", border: "none" }}>
                     <CardContent>
-                      <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                        <Typography variant="h4" fontWeight="bold">
-                          {estadisticas?.totalProductos || 0}
-                        </Typography>
-                        <Typography variant="body2">Total Productos</Typography>
-                      </Box>
+                      <Typography className="brand-font" sx={{ fontSize: "1.75rem", fontWeight: 800 }}>
+                        {estadisticas?.totalProductos || 0}
+                      </Typography>
+                      <Typography variant="body2">Total productos</Typography>
+                      <Typography variant="caption" display="block">
+                        Pendientes: {estadisticas?.pendientes || 0}
+                      </Typography>
                     </CardContent>
                   </Card>
                 </Grid>
                 <Grid item xs={12} sm={6} md={3}>
-                  <Card sx={{ bgcolor: "error.light", color: "error.contrastText" }}>
+                  <Card sx={{ bgcolor: brand.danger, color: "#fff", border: "none" }}>
                     <CardContent>
-                      <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                        <Typography variant="h4" fontWeight="bold">
-                          {estadisticas?.productosConFaltante || 0}
-                        </Typography>
-                        <Typography variant="body2">Con Faltante</Typography>
-                        <Typography variant="caption">Total: {estadisticas?.totalFaltante || 0} unidades</Typography>
-                      </Box>
+                      <Typography className="brand-font" sx={{ fontSize: "1.75rem", fontWeight: 800 }}>
+                        {estadisticas?.productosConFaltante || 0}
+                      </Typography>
+                      <Typography variant="body2">Con faltante</Typography>
+                      <Typography variant="caption" display="block">
+                        {estadisticas?.totalFaltante || 0} u. · {formatMoney(estadisticas?.totalFaltanteValor || 0)}
+                      </Typography>
                     </CardContent>
                   </Card>
                 </Grid>
                 <Grid item xs={12} sm={6} md={3}>
-                  <Card sx={{ bgcolor: "success.light", color: "success.contrastText" }}>
+                  <Card sx={{ bgcolor: brand.ok, color: "#fff", border: "none" }}>
                     <CardContent>
-                      <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                        <Typography variant="h4" fontWeight="bold">
-                          {estadisticas?.productosConSobrante || 0}
-                        </Typography>
-                        <Typography variant="body2">Con Sobrante</Typography>
-                        <Typography variant="caption">Total: {estadisticas?.totalSobrante || 0} unidades</Typography>
-                      </Box>
+                      <Typography className="brand-font" sx={{ fontSize: "1.75rem", fontWeight: 800 }}>
+                        {estadisticas?.productosConSobrante || 0}
+                      </Typography>
+                      <Typography variant="body2">Con sobrante</Typography>
+                      <Typography variant="caption" display="block">
+                        {estadisticas?.totalSobrante || 0} u. · {formatMoney(estadisticas?.totalSobranteValor || 0)}
+                      </Typography>
                     </CardContent>
                   </Card>
                 </Grid>
                 <Grid item xs={12} sm={6} md={3}>
-                  <Card sx={{ bgcolor: "info.light", color: "info.contrastText" }}>
+                  <Card sx={{ bgcolor: brand.forestMid, color: "#fff", border: "none" }}>
                     <CardContent>
-                      <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                        <Typography variant="h4" fontWeight="bold">
-                          {estadisticas?.productosSinDiferencia || 0}
-                        </Typography>
-                        <Typography variant="body2">Sin Diferencia</Typography>
-                      </Box>
+                      <Typography className="brand-font" sx={{ fontSize: "1.75rem", fontWeight: 800 }}>
+                        {estadisticas?.productosSinDiferencia || 0}
+                      </Typography>
+                      <Typography variant="body2">Sin diferencia</Typography>
+                      <Typography variant="caption" display="block">
+                        Solo ítems ya contados
+                      </Typography>
                     </CardContent>
                   </Card>
                 </Grid>
@@ -591,7 +632,8 @@ const HistorialPage = () => {
                         <ToggleButton value="todos">Todos</ToggleButton>
                         <ToggleButton value="faltante">Faltante</ToggleButton>
                         <ToggleButton value="sobrante">Sobrante</ToggleButton>
-                        <ToggleButton value="sin_diferencia">Sin Diferencia</ToggleButton>
+                        <ToggleButton value="sin_diferencia">OK</ToggleButton>
+                        <ToggleButton value="pendiente">Pendiente</ToggleButton>
                       </ToggleButtonGroup>
                     </Box>
                   </Grid>
@@ -647,16 +689,23 @@ const HistorialPage = () => {
                     </TableHead>
                     <TableBody>
                       {productosFiltrados.map((producto) => {
-                        const faltante = producto.faltante || 0
-                        const sobrante = producto.sobrante || 0
-                        const pedido = producto.pedido || 0
+                        const contado = producto.contado
+                        const faltante = contado ? producto.faltante || 0 : null
+                        const sobrante = contado ? producto.sobrante || 0 : null
+                        const pedido = contado ? producto.pedido || 0 : null
 
                         return (
                           <TableRow
                             key={producto.productoId}
                             sx={{
                               "&:hover": { bgcolor: "action.hover" },
-                              bgcolor: faltante > 0 ? "error.lighter" : sobrante > 0 ? "success.lighter" : "inherit",
+                              bgcolor: !contado
+                                ? "grey.50"
+                                : faltante > 0
+                                  ? "error.lighter"
+                                  : sobrante > 0
+                                    ? "success.lighter"
+                                    : "inherit",
                             }}
                           >
                             <TableCell>
@@ -676,8 +725,8 @@ const HistorialPage = () => {
                               <Typography variant="body2">{producto.cantidadDeseada || 0}</Typography>
                             </TableCell>
                             <TableCell align="right">
-                              <Typography variant="body2" fontWeight="bold">
-                                {producto.cantidadReal || 0}
+                              <Typography variant="body2" fontWeight="bold" color={!contado ? "text.secondary" : "inherit"}>
+                                {contado ? producto.cantidadReal : "—"}
                               </Typography>
                             </TableCell>
                             <TableCell align="right">
@@ -685,7 +734,7 @@ const HistorialPage = () => {
                             </TableCell>
                             <TableCell align="right">
                               <Chip
-                                label={faltante}
+                                label={contado ? faltante : "—"}
                                 size="small"
                                 color={faltante > 0 ? "error" : "default"}
                                 sx={{ fontWeight: "bold" }}
@@ -693,7 +742,7 @@ const HistorialPage = () => {
                             </TableCell>
                             <TableCell align="right">
                               <Chip
-                                label={sobrante}
+                                label={contado ? sobrante : "—"}
                                 size="small"
                                 color={sobrante > 0 ? "success" : "default"}
                                 sx={{ fontWeight: "bold" }}
@@ -701,7 +750,7 @@ const HistorialPage = () => {
                             </TableCell>
                             <TableCell align="right">
                               <Chip
-                                label={pedido}
+                                label={contado ? pedido : "—"}
                                 size="small"
                                 color={pedido > 0 ? "warning" : "default"}
                                 sx={{ fontWeight: "bold" }}

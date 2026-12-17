@@ -43,6 +43,8 @@ import {
   QrCodeScanner,
   PlayArrow,
 } from "@mui/icons-material"
+import { brand } from "../theme/theme"
+import FadeIn from "../components/FadeIn"
 
 const CONTEO_STORAGE_KEY = "conteo_activo"
 
@@ -247,9 +249,18 @@ const ConteoPage = () => {
     try {
       setLoading(true)
       const cantidadIngresada = Number(cantidadReal) || 0
-      const cantidadFinal = eraModoSuma ? (productoActual.cantidad_real || 0) + cantidadIngresada : cantidadIngresada
 
-      await conteoService.updateProductQuantity(conteoActivo.id, productoActual.producto_id, cantidadFinal)
+      // La suma se hace en el servidor para evitar condiciones de carrera
+      const response = await conteoService.updateProductQuantity(
+        conteoActivo.id,
+        productoActual.producto_id,
+        cantidadIngresada,
+        { modoSuma: eraModoSuma },
+      )
+
+      const cantidadFinal =
+        response?.data?.cantidad_real ??
+        (eraModoSuma ? (productoActual.cantidad_real || 0) + cantidadIngresada : cantidadIngresada)
 
       setProductosConteo((prev) =>
         prev.map((p) =>
@@ -392,26 +403,32 @@ const ConteoPage = () => {
     return (
       <Container
         maxWidth="md"
+        className="page-enter"
         sx={{
           py: { xs: 2, sm: 3 },
-          pb: { xs: "calc(88px + env(safe-area-inset-bottom, 0px))", sm: 10 },
+          px: { xs: 2, sm: 3 },
+          pb: { xs: "calc(96px + env(safe-area-inset-bottom, 0px))", sm: 10 },
         }}
       >
-        <Backdrop open={loading} sx={{ zIndex: (t) => t.zIndex.drawer + 1, color: "#fff" }}>
+        <Backdrop open={loading} sx={{ zIndex: (t) => t.zIndex.drawer + 1, bgcolor: "rgba(10,47,40,0.35)" }}>
           <Stack alignItems="center" spacing={2}>
-            <CircularProgress color="inherit" />
-            <Typography variant="body2">Cargando…</Typography>
+            <CircularProgress sx={{ color: "#fff" }} />
+            <Typography variant="body2" sx={{ color: "#fff", fontWeight: 600 }}>
+              Preparando conteo…
+            </Typography>
           </Stack>
         </Backdrop>
 
-        <Stack spacing={1} sx={{ mb: 2 }}>
-          <Typography variant="h5" fontWeight={800} sx={{ fontSize: { xs: "1.35rem", sm: "1.5rem" } }}>
-            Iniciar conteo
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
-            Elegí una plantilla. En celular: tocá la tarjeta o el botón para comenzar.
-          </Typography>
-        </Stack>
+        <FadeIn>
+          <Stack spacing={1} sx={{ mb: 2.5 }}>
+            <Typography className="brand-font" sx={{ fontSize: { xs: "1.55rem", sm: "1.75rem" }, fontWeight: 800 }}>
+              Iniciar conteo
+            </Typography>
+            <Typography variant="body2" color="text.secondary">
+              Elegí una plantilla. En el teléfono: tocá la tarjeta para empezar.
+            </Typography>
+          </Stack>
+        </FadeIn>
 
         {plantillas.length === 0 ? (
           <Alert severity="info">No hay plantillas. Creá una en la sección Plantillas.</Alert>
@@ -443,18 +460,18 @@ const ConteoPage = () => {
                   {plantillasPaginadas.map((plantilla) => (
                     <Card
                       key={plantilla.id}
-                      variant="outlined"
                       onClick={() => !loading && handleSelectPlantilla(plantilla)}
                       sx={{
-                        borderRadius: 2,
                         cursor: loading ? "default" : "pointer",
+                        minHeight: 84,
                         ...cardHoverSx,
+                        "&:active": { bgcolor: "action.selected" },
                       }}
                     >
                       <CardContent sx={{ py: 2, "&:last-child": { pb: 2 } }}>
-                        <Stack direction="row" alignItems="center" justifyContent="space-between" gap={2}>
+                        <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1.5}>
                           <Box sx={{ minWidth: 0, flex: 1 }}>
-                            <Typography variant="subtitle1" fontWeight={700}>
+                            <Typography variant="subtitle1" fontWeight={800} sx={{ fontSize: "1.05rem" }}>
                               {plantilla.nombre}
                             </Typography>
                             {plantilla.descripcion ? (
@@ -462,18 +479,22 @@ const ConteoPage = () => {
                                 {plantilla.descripcion}
                               </Typography>
                             ) : null}
-                            <Chip label={`${plantilla.productos?.length || 0} ítems`} size="small" sx={{ mt: 1 }} color="primary" variant="outlined" />
+                            <Chip
+                              label={`${plantilla.productos?.length || 0} ítems`}
+                              size="small"
+                              sx={{ mt: 1, bgcolor: "#E7F0ED", color: brand.forest, fontWeight: 700 }}
+                            />
                           </Box>
                           <Button
                             variant="contained"
-                            size="medium"
+                            color="secondary"
                             disabled={loading}
                             onClick={(e) => {
                               e.stopPropagation()
                               handleSelectPlantilla(plantilla)
                             }}
                             startIcon={<PlayArrow />}
-                            sx={{ flexShrink: 0, minHeight: 44, px: 2 }}
+                            sx={{ flexShrink: 0, minHeight: 52, minWidth: 108, px: 2, fontWeight: 800 }}
                           >
                             Iniciar
                           </Button>
@@ -545,8 +566,9 @@ const ConteoPage = () => {
           autoHideDuration={3200}
           onClose={() => setSnackbar((s) => ({ ...s, open: false }))}
           anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+          sx={{ bottom: { xs: "calc(88px + env(safe-area-inset-bottom, 0px))", sm: 24 } }}
         >
-          <Alert severity={snackbar.severity} variant="filled" onClose={() => setSnackbar((s) => ({ ...s, open: false }))} sx={{ width: "100%" }}>
+          <Alert severity={snackbar.severity} variant="filled" onClose={() => setSnackbar((s) => ({ ...s, open: false }))} sx={{ width: "100%", fontWeight: 600 }}>
             {snackbar.message}
           </Alert>
         </Snackbar>
@@ -557,14 +579,15 @@ const ConteoPage = () => {
   return (
     <Container
       maxWidth="md"
+      className="page-enter"
       sx={{
-        py: { xs: 1.5, sm: 2 },
-        pb: { xs: "calc(100px + env(safe-area-inset-bottom, 0px))", sm: "calc(88px + env(safe-area-inset-bottom, 0px))" },
+        py: { xs: 1.25, sm: 2 },
+        pb: { xs: "calc(112px + env(safe-area-inset-bottom, 0px))", sm: "calc(96px + env(safe-area-inset-bottom, 0px))" },
         px: { xs: 1.5, sm: 3 },
       }}
     >
-      <Backdrop open={loading} sx={{ zIndex: (t) => t.zIndex.modal - 1, backdropFilter: "blur(2px)" }}>
-        <CircularProgress color="primary" />
+      <Backdrop open={loading} sx={{ zIndex: (t) => t.zIndex.modal - 1, bgcolor: "rgba(10,47,40,0.28)" }}>
+        <CircularProgress sx={{ color: brand.forest }} />
       </Backdrop>
 
       <Paper
@@ -572,30 +595,39 @@ const ConteoPage = () => {
         sx={{
           position: "sticky",
           top: 0,
-          zIndex: 2,
+          zIndex: 3,
           mb: 2,
-          p: { xs: 1.5, sm: 2 },
-          borderRadius: 2,
-          bgcolor: "background.paper",
-          border: "1px solid",
-          borderColor: "divider",
+          p: { xs: 1.75, sm: 2 },
+          borderRadius: "10px",
+          bgcolor: brand.forest,
+          color: "#fff",
+          border: "none",
         }}
       >
-        <Typography variant="caption" color="text.secondary" fontWeight={600} sx={{ textTransform: "uppercase", letterSpacing: 0.5 }}>
+        <Typography variant="caption" sx={{ opacity: 0.75, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.6 }}>
           Conteo activo
         </Typography>
-        <Typography variant="subtitle1" fontWeight={800} sx={{ lineHeight: 1.25, mb: 1 }}>
+        <Typography className="brand-font" sx={{ fontSize: "1.2rem", fontWeight: 800, lineHeight: 1.2, mb: 1.25 }}>
           {selectedPlantilla?.nombre}
         </Typography>
-        <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 0.75 }}>
-          <Typography variant="body2" color="text.secondary">
-            {productosContados} / {totalProductos}
+        <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 0.85 }}>
+          <Typography variant="body2" sx={{ opacity: 0.9, fontWeight: 600 }}>
+            {productosContados} / {totalProductos} listos
           </Typography>
-          <Typography variant="body2" fontWeight={800} color="primary.main">
+          <Typography variant="body2" fontWeight={800}>
             {progreso.toFixed(0)}%
           </Typography>
         </Stack>
-        <LinearProgress variant="determinate" value={progreso} sx={{ height: 8, borderRadius: 4 }} />
+        <LinearProgress
+          variant="determinate"
+          value={progreso}
+          sx={{
+            height: 10,
+            borderRadius: 999,
+            bgcolor: "rgba(255,255,255,0.2)",
+            "& .MuiLinearProgress-bar": { bgcolor: brand.accent },
+          }}
+        />
       </Paper>
 
       <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ mb: 2 }}>
@@ -618,7 +650,7 @@ const ConteoPage = () => {
           color="secondary"
           startIcon={<QrCodeScanner />}
           onClick={() => setScannerOpen(true)}
-          sx={{ minHeight: 52, flexShrink: 0, whiteSpace: "nowrap", display: { xs: "none", sm: "inline-flex" } }}
+          sx={{ minHeight: 54, flexShrink: 0, whiteSpace: "nowrap", display: { xs: "none", sm: "inline-flex" }, fontWeight: 800 }}
         >
           Escanear
         </Button>
@@ -629,8 +661,9 @@ const ConteoPage = () => {
         sx={{
           p: 1.5,
           mb: 2,
-          borderRadius: 2,
-          bgcolor: mostrarSoloPendientes ? "warning.50" : "background.paper",
+          borderRadius: "10px",
+          bgcolor: mostrarSoloPendientes ? brand.accentSoft : "background.paper",
+          borderColor: mostrarSoloPendientes ? brand.accent : "divider",
         }}
       >
         <Stack direction="row" alignItems="center" justifyContent="space-between">
@@ -657,7 +690,7 @@ const ConteoPage = () => {
         onClick={() => setOpenFinalizeDialog(true)}
         fullWidth
         disabled={loading}
-        sx={{ minHeight: 52, mb: 2, fontWeight: 700 }}
+        sx={{ minHeight: 56, mb: 2, fontWeight: 800, fontSize: "1.02rem" }}
       >
         Finalizar conteo
       </Button>
@@ -686,23 +719,24 @@ const ConteoPage = () => {
             <Card
               key={producto.producto_id}
               onClick={() => handleProductClick(producto)}
-              variant="outlined"
+              className="touch-row"
               sx={{
-                borderRadius: 2,
                 cursor: "pointer",
-                borderColor: hecho ? "success.light" : "divider",
-                bgcolor: hecho ? "success.50" : "background.paper",
+                borderColor: hecho ? brand.ok : "divider",
+                bgcolor: hecho ? "#ECFDF3" : "background.paper",
+                minHeight: 76,
                 ...cardHoverSx,
-                "&:active": { bgcolor: hecho ? "success.100" : "action.selected" },
+                "&:active": { bgcolor: hecho ? "#DCFCE7" : "action.selected", transform: "scale(0.995)" },
+                transition: "transform 0.12s ease, background-color 0.15s ease",
               }}
             >
-              <CardContent sx={{ py: 1.75, px: 2, "&:last-child": { pb: 1.75 } }}>
+              <CardContent sx={{ py: 1.85, px: 2, "&:last-child": { pb: 1.85 } }}>
                 <Stack direction="row" justifyContent="space-between" alignItems="flex-start" gap={1}>
                   <Box sx={{ minWidth: 0, flex: 1 }}>
-                    <Typography variant="body1" fontWeight={700} sx={{ fontSize: { xs: "0.95rem", sm: "1rem" }, lineHeight: 1.3 }}>
+                    <Typography fontWeight={800} sx={{ fontSize: { xs: "1.02rem", sm: "1.06rem" }, lineHeight: 1.3 }}>
                       {producto.nombre}
                     </Typography>
-                    <Typography variant="caption" color="text.secondary">
+                    <Typography variant="caption" color="text.secondary" fontWeight={600}>
                       {producto.codigo}
                     </Typography>
                     {hecho && (
@@ -732,12 +766,16 @@ const ConteoPage = () => {
         sx={{
           position: "fixed",
           right: 16,
-          bottom: "calc(72px + env(safe-area-inset-bottom, 0px))",
+          bottom: "calc(84px + env(safe-area-inset-bottom, 0px))",
           zIndex: theme.zIndex.speedDial,
           display: { xs: "flex", sm: "none" },
+          width: 64,
+          height: 64,
+          bgcolor: brand.accent,
+          "&:hover": { bgcolor: "#C2410C" },
         }}
       >
-        <QrCodeScanner />
+        <QrCodeScanner sx={{ fontSize: 30 }} />
       </Fab>
 
       <Dialog open={scannerOpen} onClose={() => setScannerOpen(false)} fullWidth maxWidth="sm" fullScreen={isXs}>
@@ -812,11 +850,14 @@ const ConteoPage = () => {
                 </Alert>
               )}
 
-              <Paper variant="outlined" sx={{ p: 2, bgcolor: "primary.50", borderRadius: 2 }}>
+              <Paper
+                variant="outlined"
+                sx={{ p: 2, bgcolor: "#E7F0ED", borderColor: brand.line, borderRadius: "10px" }}
+              >
                 <Typography variant="subtitle1" fontWeight={800}>
                   {productoActual.nombre}
                 </Typography>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" color="text.secondary" fontWeight={600}>
                   Código {productoActual.codigo} · Stock sistema {productoActual.cantidad_sistema}
                 </Typography>
               </Paper>
@@ -834,7 +875,10 @@ const ConteoPage = () => {
                 }}
                 autoComplete="off"
                 inputProps={{ inputMode: "numeric", pattern: "[0-9]*" }}
-                sx={{ "& .MuiInputBase-input": { fontSize: "1.35rem", py: 1.75, textAlign: "center" } }}
+                sx={{
+                  "& .MuiInputBase-root": { minHeight: 64 },
+                  "& .MuiInputBase-input": { fontSize: "1.75rem", py: 2, textAlign: "center", fontWeight: 800 },
+                }}
               />
 
               {cantidadReal !== "" &&
@@ -913,8 +957,9 @@ const ConteoPage = () => {
         autoHideDuration={3200}
         onClose={() => setSnackbar((s) => ({ ...s, open: false }))}
         anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+        sx={{ bottom: { xs: "calc(96px + env(safe-area-inset-bottom, 0px))", sm: 24 } }}
       >
-        <Alert severity={snackbar.severity} variant="filled" onClose={() => setSnackbar((s) => ({ ...s, open: false }))} sx={{ width: "100%" }}>
+        <Alert severity={snackbar.severity} variant="filled" onClose={() => setSnackbar((s) => ({ ...s, open: false }))} sx={{ width: "100%", fontWeight: 600 }}>
           {snackbar.message}
         </Alert>
       </Snackbar>

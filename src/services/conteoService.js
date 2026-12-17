@@ -26,10 +26,12 @@ export const conteoService = {
   },
 
   // Actualizar cantidad de producto - PUT /api/conteos/:id/productos/:productoId
-  updateProductQuantity: async (conteoId, productoId, cantidadReal) => {
+  // modoSuma=true: el servidor suma sobre la cantidad actual (evita race conditions)
+  updateProductQuantity: async (conteoId, productoId, cantidadReal, { modoSuma = false } = {}) => {
     try {
       const response = await api.put(`/conteos/${conteoId}/productos/${productoId}`, {
         cantidad_real: cantidadReal,
+        modo_suma: Boolean(modoSuma),
       })
       return response.data
     } catch (error) {

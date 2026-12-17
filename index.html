@@ -2,13 +2,77 @@
 <html lang="es">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Colector de datos — Maxikiosco Tuc" />
-    <title>Colector de datos — Maxikiosco Tuc</title>
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/pwa/icon-192.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1" />
+    <meta name="theme-color" content="#0A2F28" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0A2F28" media="(prefers-color-scheme: dark)" />
+    <meta name="color-scheme" content="light" />
+    <meta name="description" content="Colector de datos — Maxikiosco Barrio. Conteo de inventario móvil." />
+    <meta name="application-name" content="Colector" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Colector" />
+    <meta name="format-detection" content="telephone=no" />
+    <link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png" />
+    <link rel="mask-icon" href="/icon.svg" color="#0A2F28" />
+    <meta name="msapplication-TileColor" content="#0A2F28" />
+    <meta name="msapplication-tap-highlight" content="no" />
+    <title>Colector — Maxikiosco Barrio</title>
+    <style>
+      /* Splash inmediato antes de React (PWA standalone) */
+      html,
+      body {
+        margin: 0;
+        background: #eef2f0;
+      }
+      #boot-splash {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        background: #eef2f0;
+        z-index: 99999;
+        transition: opacity 0.25s ease;
+      }
+      #boot-splash.hide {
+        opacity: 0;
+        pointer-events: none;
+      }
+      #boot-splash .box {
+        width: 72px;
+        height: 72px;
+        border-radius: 18px;
+        background: #0a2f28;
+        display: grid;
+        place-items: center;
+        box-shadow: 0 8px 24px rgba(12, 26, 22, 0.16);
+      }
+    </style>
   </head>
   <body>
+    <div id="boot-splash" aria-hidden="true">
+      <div class="box">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M4 8.5L12 4l8 4.5v7L12 20l-8-4.5v-7z" stroke="#fff" stroke-width="1.8" stroke-linejoin="round" />
+          <path d="M12 12v8M12 12L4.5 8M12 12l7.5-4" stroke="#E85D04" stroke-width="1.8" stroke-linecap="round" />
+        </svg>
+      </div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
+    <script>
+      window.addEventListener("load", function () {
+        var el = document.getElementById("boot-splash")
+        if (!el) return
+        requestAnimationFrame(function () {
+          el.classList.add("hide")
+          setTimeout(function () {
+            el.remove()
+          }, 280)
+        })
+      })
+    </script>
   </body>
 </html>

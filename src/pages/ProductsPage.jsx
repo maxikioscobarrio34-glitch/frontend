@@ -143,7 +143,7 @@ const ProductsPage = () => {
     const steps =
       lastUploadMode === "full"
         ? ["Leyendo hoja de cálculo…", "Validando filas…", "Guardando en base de datos…", "Sincronizando catálogo…"]
-        : ["Leyendo archivo…", "Validando códigos…", "Actualizando stock…", "Aplicando cambios…"]
+        : ["Leyendo archivo…", "Validando códigos…", "Actualizando existentes…", "Agregando nuevos…"]
     setUploadPhase(0)
     const id = setInterval(() => {
       setUploadPhase((p) => (p + 1) % steps.length)
@@ -300,7 +300,7 @@ const ProductsPage = () => {
   const loadingSteps =
     lastUploadMode === "full"
       ? ["Leyendo hoja de cálculo…", "Validando filas…", "Guardando en base de datos…", "Sincronizando catálogo…"]
-      : ["Leyendo archivo…", "Validando códigos…", "Actualizando stock…", "Aplicando cambios…"]
+      : ["Leyendo archivo…", "Validando códigos…", "Actualizando existentes…", "Agregando nuevos…"]
 
   const report = uploadReport
   const omitidasCount = report?.filasOmitidas?.length ?? 0
@@ -308,13 +308,13 @@ const ProductsPage = () => {
   const sinStockCount = report?.productosSinStock?.length ?? 0
 
   return (
-    <Container maxWidth="lg" sx={{ py: 3 }}>
+    <Container maxWidth="lg" className="page-enter" sx={{ py: { xs: 2.5, sm: 3 }, px: { xs: 2, sm: 3 } }}>
       <Box sx={{ mb: 3 }}>
-        <Typography variant="h5" fontWeight="bold" gutterBottom>
+        <Typography className="brand-font" sx={{ fontSize: { xs: "1.5rem", sm: "1.75rem" }, fontWeight: 800 }} gutterBottom>
           Productos
         </Typography>
         <Typography variant="body2" color="text.secondary">
-          Gestión del catálogo · {products.length} producto{products.length !== 1 ? "s" : ""} en sistema
+          Catálogo · {products.length} producto{products.length !== 1 ? "s" : ""} en sistema
         </Typography>
       </Box>
 
@@ -331,16 +331,17 @@ const ProductsPage = () => {
               </InputAdornment>
             ),
           }}
+          sx={{ "& .MuiInputBase-root": { minHeight: 52 } }}
         />
         <Stack direction={{ xs: "column", sm: "row" }} spacing={1} alignItems={{ sm: "stretch" }}>
-          <Button variant="contained" startIcon={<Add />} onClick={() => handleOpenDialog()} fullWidth sx={{ sm: { flex: "0 0 auto" } }}>
+          <Button variant="contained" startIcon={<Add />} onClick={() => handleOpenDialog()} fullWidth sx={{ minHeight: 52, fontWeight: 800, sm: { flex: "0 0 auto" } }}>
             Agregar
           </Button>
           <Tooltip
             title={
               catalogEmpty
                 ? "Primera carga: crea o actualiza productos según el Excel (código, descripción, rubro, stock…)."
-                : "Actualiza solo el stock en la base según los códigos del archivo. Las filas sin código en BD se listan al finalizar."
+                : "Actualiza productos por código y agrega automáticamente los códigos nuevos del archivo."
             }
           >
             <Button
@@ -352,8 +353,8 @@ const ProductsPage = () => {
               disabled={uploading}
               sx={{
                 py: 1.25,
-                background: catalogEmpty ? "linear-gradient(135deg, #1565c0 0%, #0d47a1 100%)" : undefined,
-                boxShadow: 2,
+                minHeight: 56,
+                fontWeight: 800,
               }}
             >
               <Box sx={{ textAlign: "left", width: "100%" }}>
@@ -363,7 +364,7 @@ const ProductsPage = () => {
                 <Typography variant="caption" sx={{ opacity: 0.92, display: "block", fontWeight: 400 }}>
                   {catalogEmpty
                     ? "Catálogo vacío: importación completa (altas y modificaciones)"
-                    : "Catálogo con datos: solo actualización de stock por código"}
+                    : "Catálogo con datos: actualiza por código y da de alta nuevos"}
                 </Typography>
               </Box>
             </Button>
@@ -407,7 +408,7 @@ const ProductsPage = () => {
           zIndex: (theme) => theme.zIndex.modal + 1,
           flexDirection: "column",
           backdropFilter: "blur(6px)",
-          bgcolor: "rgba(15, 23, 42, 0.45)",
+          bgcolor: "rgba(10, 47, 40, 0.42)",
         }}
       >
         <Fade in={uploading}>
@@ -418,7 +419,7 @@ const ProductsPage = () => {
               py: 3,
               maxWidth: 380,
               textAlign: "center",
-              borderRadius: 3,
+              borderRadius: "10px",
               border: "1px solid",
               borderColor: "divider",
             }}
@@ -474,7 +475,7 @@ const ProductsPage = () => {
                 {uploadStatus === "error" && "No se pudo completar"}
               </Typography>
               <Typography variant="caption" color="text.secondary" display="block">
-                {lastUploadMode === "full" ? "Modo: carga completa" : "Modo: actualización de stock"}
+                {lastUploadMode === "full" ? "Modo: carga completa" : "Modo: actualización y alta automática"}
               </Typography>
             </Box>
           </Stack>
@@ -503,6 +504,7 @@ const ProductsPage = () => {
                     <>
                       <Chip size="small" color="primary" variant="outlined" label={`Códigos válidos: ${report.intentosValidos ?? report.procesadosOk}`} />
                       <Chip size="small" color="success" variant="outlined" label={`Stock actualizado: ${report.actualizadosEnBd ?? report.actualizados}`} />
+                      <Chip size="small" color="info" variant="outlined" label={`Nuevos agregados: ${report.insertados}`} />
                     </>
                   )}
                   {omitidasCount > 0 && <Chip size="small" color="warning" label={`Filas omitidas: ${omitidasCount}`} />}
@@ -574,7 +576,7 @@ const ProductsPage = () => {
                   </AccordionSummary>
                   <AccordionDetails>
                     <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                      En modo actualización solo se modifica stock de productos ya cargados. Corregí el código o hacé una carga completa si necesitás dar de alta nuevos ítems.
+                      Estas filas no se pudieron procesar automáticamente. Verificá los datos obligatorios para crear o actualizar el producto.
                     </Typography>
                     <ReportList
                       items={report.sinCoincidencia}

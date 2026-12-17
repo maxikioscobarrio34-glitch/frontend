@@ -4,11 +4,13 @@ import { DataProvider } from "./contexts/DataContext"
 import LoginPage from "./pages/LoginPage"
 import DashboardPage from "./pages/DashboardPage"
 import ProtectedRoute from "./components/ProtectedRoute"
+import PwaStatus from "./components/PwaStatus"
 
 function App() {
   return (
     <AuthProvider>
       <DataProvider>
+        <PwaStatus />
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route
