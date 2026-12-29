@@ -48,6 +48,30 @@ import { brand } from "../theme/theme"
 
 const stockOf = (p) => (p?.stockSistema ?? p?.stock_sistema ?? 0)
 
+const CATALOG_LIMIT = 100
+
+const normalizeQuery = (value) => String(value ?? "").trim().toLowerCase()
+
+// Relevancia de búsqueda (menor = mejor, -1 = no coincide). El código exacto va siempre primero.
+const matchRank = (p, q) => {
+  const codigo = normalizeQuery(p.codigo)
+  if (codigo === q) return 0
+  if (codigo.startsWith(q)) return 1
+  const nombre = normalizeQuery(p.nombre)
+  if (nombre.startsWith(q)) return 2
+  if (nombre.includes(q)) return 3
+  if (codigo.includes(q)) return 4
+  if (normalizeQuery(p.categoria).includes(q)) return 5
+  return -1
+}
+
+const rankProducts = (list, q) =>
+  list
+    .map((p) => ({ p, rank: matchRank(p, q) }))
+    .filter((x) => x.rank >= 0)
+    .sort((a, b) => a.rank - b.rank)
+    .map((x) => x.p)
+
 const formatApiError = (error) => {
   const data = error?.response?.data
   if (!data) return error?.message || "No se pudo conectar con el servidor. Comprobá tu red."
@@ -212,20 +236,32 @@ const PlantillasPage = () => {
 
   const selectedIds = useMemo(() => new Set(selectedProducts.map((p) => p.productoId)), [selectedProducts])
 
-  const catalogOptions = useMemo(() => {
-    const q = debouncedProductQuery.trim().toLowerCase()
-    let list = products.filter((p) => !selectedIds.has(p.id))
-    if (q.length > 0) {
-      list = list.filter(
-        (p) =>
-          p.nombre?.toLowerCase().includes(q) ||
-          p.codigo?.toLowerCase().includes(q) ||
-          p.categoria?.toLowerCase().includes(q),
-      )
-    }
-    list = [...list].sort((a, b) => (a.nombre || "").localeCompare(b.nombre || "", "es", { sensitivity: "base" }))
-    return list.slice(0, 100)
-  }, [products, debouncedProductQuery, selectedIds])
+  const sortedProducts = useMemo(() => {
+    const collator = new Intl.Collator("es", { sensitivity: "base" })
+    return [...products].sort((a, b) => collator.compare(a.nombre || "", b.nombre || ""))
+  }, [products])
+
+  const searchCatalog = useCallback(
+    (query) => {
+      const q = normalizeQuery(query)
+      const available = sortedProducts.filter((p) => !selectedIds.has(p.id))
+      return q ? rankProducts(available, q) : available
+    },
+    [sortedProducts, selectedIds],
+  )
+
+  const catalogMatches = useMemo(() => searchCatalog(debouncedProductQuery), [searchCatalog, debouncedProductQuery])
+  const catalogOptions = useMemo(() => catalogMatches.slice(0, CATALOG_LIMIT), [catalogMatches])
+
+  // El catálogo oculta lo ya agregado: si el código buscado está en la plantilla, hay que avisarlo
+  const findSelectedByCode = useCallback(
+    (query) => {
+      const q = normalizeQuery(query)
+      return q ? selectedProducts.find((p) => normalizeQuery(p.codigo) === q) : undefined
+    },
+    [selectedProducts],
+  )
+  const alreadySelected = findSelectedByCode(debouncedProductQuery)
 
   const focusQty = useCallback((productoId) => {
     requestAnimationFrame(() => {
@@ -239,13 +275,26 @@ const PlantillasPage = () => {
     })
   }, [])
 
+  const flashRow = useCallback((productoId) => {
+    setFlashId(productoId)
+    window.setTimeout(() => setFlashId((id) => (id === productoId ? null : id)), 900)
+  }, [])
+
+  const goToSelected = useCallback(
+    (productoId) => {
+      setSelectedQuery("")
+      setProductQuery("")
+      flashRow(productoId)
+      focusQty(productoId)
+    },
+    [flashRow, focusQty],
+  )
+
   const handleAddProduct = useCallback(
     (product, { keepQuery = false } = {}) => {
-      if (!product?.id) return
-      let added = false
+      if (!product?.id || selectedIds.has(product.id)) return
       setSelectedProducts((prev) => {
         if (prev.some((p) => p.productoId === product.id)) return prev
-        added = true
         return [
           {
             productoId: product.id,
@@ -257,16 +306,14 @@ const PlantillasPage = () => {
           ...prev,
         ]
       })
-      if (!added) return
       setLastAddedId(product.id)
-      setFlashId(product.id)
-      window.setTimeout(() => setFlashId((id) => (id === product.id ? null : id)), 900)
+      flashRow(product.id)
       if (!keepQuery) setProductQuery("")
       focusQty(product.id)
       // Volver al buscador para seguir agregando rápido
       window.setTimeout(() => catalogSearchRef.current?.focus(), 40)
     },
-    [focusQty],
+    [focusQty, flashRow, selectedIds],
   )
 
   const handleRemoveProduct = useCallback((productoId) => {
@@ -296,9 +343,17 @@ const PlantillasPage = () => {
     (e) => {
       if (e.key !== "Enter") return
       e.preventDefault()
-      if (catalogOptions[0]) handleAddProduct(catalogOptions[0])
+      // Usa el texto actual y no el demorado: un lector de códigos escribe y da Enter al instante
+      if (!productQuery.trim()) return
+      const existing = findSelectedByCode(productQuery)
+      if (existing) {
+        goToSelected(existing.productoId)
+        return
+      }
+      const [first] = searchCatalog(productQuery)
+      if (first) handleAddProduct(first)
     },
-    [catalogOptions, handleAddProduct],
+    [productQuery, findSelectedByCode, goToSelected, searchCatalog, handleAddProduct],
   )
 
   const invalidQuantities = useMemo(
@@ -307,13 +362,8 @@ const PlantillasPage = () => {
   )
 
   const filteredSelectedProducts = useMemo(() => {
-    const q = selectedQuery.trim().toLowerCase()
-    if (!q) return selectedProducts
-    return selectedProducts.filter(
-      (p) =>
-        p.nombre?.toLowerCase().includes(q) ||
-        p.codigo?.toLowerCase().includes(q),
-    )
+    const q = normalizeQuery(selectedQuery)
+    return q ? rankProducts(selectedProducts, q) : selectedProducts
   }, [selectedProducts, selectedQuery])
 
   const handleSave = async () => {
@@ -830,7 +880,11 @@ const PlantillasPage = () => {
                   </Typography>
                   <Chip
                     size="small"
-                    label={`${catalogOptions.length} disponibles`}
+                    label={
+                      catalogMatches.length > CATALOG_LIMIT
+                        ? `${CATALOG_LIMIT} de ${catalogMatches.length}`
+                        : `${catalogMatches.length} disponibles`
+                    }
                     sx={{ bgcolor: "#E7F0ED", color: brand.forest, fontWeight: 700 }}
                   />
                 </Stack>
@@ -863,6 +917,19 @@ const PlantillasPage = () => {
               </Box>
 
               <Box sx={{ flex: 1, overflow: "auto", minHeight: 0 }}>
+                {alreadySelected && (
+                  <Alert
+                    severity="info"
+                    sx={{ m: 1 }}
+                    action={
+                      <Button color="inherit" size="small" onClick={() => goToSelected(alreadySelected.productoId)}>
+                        Ver
+                      </Button>
+                    }
+                  >
+                    <strong>{alreadySelected.nombre}</strong> ya está en la plantilla
+                  </Alert>
+                )}
                 {products.length === 0 ? (
                   <Alert severity="warning" sx={{ m: 1.5 }}>
                     No hay productos en el catálogo. Cargalos desde Productos.

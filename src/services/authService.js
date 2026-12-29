@@ -25,9 +25,13 @@ export const authService = {
       return { success: false, error: "Error en el login" }
     } catch (error) {
       console.error("[v0] Error en login:", error)
+      // Sin respuesta de la API (URL mal configurada, CORS, servidor caído) no es un error de clave
+      const fallback = error.response
+        ? `El servidor respondió con un error (${error.response.status}). Probá de nuevo en unos minutos.`
+        : "No se pudo conectar con el servidor. Revisá la conexión e intentá de nuevo."
       return {
         success: false,
-        error: error.response?.data?.message || "Usuario o contraseña incorrectos",
+        error: error.response?.data?.message || fallback,
       }
     }
   },
