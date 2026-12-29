@@ -27,7 +27,7 @@ import {
   Alert,
   Typography,
 } from "@mui/material"
-import { Home, Inventory, Description, QrCodeScanner, History, People, Logout } from "@mui/icons-material"
+import { Home, Inventory, Description, QrCodeScanner, History, People, Logout, Refresh } from "@mui/icons-material"
 import BrandMark from "../components/BrandMark"
 import { brand } from "../theme/theme"
 
@@ -42,7 +42,7 @@ const DashboardPage = () => {
   const navigate = useNavigate()
   const location = useLocation()
   const { user, logout, isAdmin } = useAuth()
-  const { refreshData } = useData()
+  const { refreshData, refreshNow, loading } = useData()
   const [anchorEl, setAnchorEl] = useState(null)
   const [showExitDialog, setShowExitDialog] = useState(false)
   const [pendingNavigation, setPendingNavigation] = useState(null)
@@ -153,6 +153,33 @@ const DashboardPage = () => {
             <Box sx={{ flexGrow: 1, minWidth: 0 }}>
               <BrandMark size="sm" />
             </Box>
+            <Button
+              onClick={refreshNow}
+              disabled={loading}
+              variant="outlined"
+              aria-label="actualizar datos"
+              sx={{
+                minWidth: 44,
+                height: 40,
+                px: { xs: 0, sm: 1.5 },
+                gap: 0.75,
+                flexShrink: 0,
+                borderColor: brand.line,
+                color: brand.forest,
+                fontWeight: 700,
+              }}
+            >
+              <Refresh
+                fontSize="small"
+                sx={{
+                  animation: loading ? "refresh-spin 0.8s linear infinite" : "none",
+                  "@keyframes refresh-spin": { to: { transform: "rotate(360deg)" } },
+                }}
+              />
+              <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>
+                {loading ? "Actualizando…" : "Actualizar"}
+              </Box>
+            </Button>
             <IconButton onClick={handleMenuOpen} aria-label="menú de usuario" sx={{ p: 0.5 }}>
               <Avatar
                 sx={{

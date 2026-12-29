@@ -39,33 +39,48 @@ export const DataProvider = ({ children }) => {
   }
 
   const loadData = useCallback(async () => {
-    if (loadingRef.current) return
+    if (loadingRef.current) return false
     loadingRef.current = true
 
     try {
       setLoading(true)
 
-      const usersPromise = isAdminUser ? userService.getAll().catch(() => []) : Promise.resolve([])
-
+      // null = falló esa carga: se conserva lo que ya estaba en pantalla en vez de vaciarlo
       const [productsData, plantillasData, conteosData, usersData] = await Promise.all([
-        productService.getAll().catch(() => []),
-        plantillaService.getAll().catch(() => []),
-        conteoService.getAll().catch(() => []),
-        usersPromise,
+        productService.getAll().catch(() => null),
+        plantillaService.getAll().catch(() => null),
+        conteoService.getAll().catch(() => null),
+        isAdminUser ? userService.getAll().catch(() => null) : Promise.resolve([]),
       ])
 
-      setProducts(productsData)
-      setPlantillas(plantillasData)
-      setConteos(conteosData)
-      setUsers(usersData)
+      if (productsData) setProducts(productsData)
+      if (plantillasData) setPlantillas(plantillasData)
+      if (conteosData) setConteos(conteosData)
+      if (usersData) setUsers(usersData)
+
+      return Boolean(productsData && plantillasData && conteosData && usersData)
     } catch (error) {
       console.error("[DataContext] Error cargando datos:", error)
       showNotification("Error al cargar los datos", "error")
+      return false
     } finally {
       setLoading(false)
       loadingRef.current = false
     }
   }, [isAdminUser, showNotification])
+
+  // Botón "Actualizar": recarga datos y busca una versión nueva de la app (PwaStatus muestra el aviso)
+  const refreshNow = useCallback(async () => {
+    if (loadingRef.current) return
+    navigator.serviceWorker
+      ?.getRegistration()
+      .then((registration) => registration?.update())
+      .catch(() => {})
+
+    const ok = await loadData()
+    if (ok) showNotification("Datos actualizados")
+    else showNotification("No se pudo actualizar todo. Revisá la conexión e intentá de nuevo.", "error")
+  }, [loadData, showNotification])
 
   useEffect(() => {
     if (isAuthenticated) {
@@ -259,6 +274,7 @@ export const DataProvider = ({ children }) => {
     updateUser,
     deleteUser,
     refreshData: loadData,
+    refreshNow,
   }
 
   return (
